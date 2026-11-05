@@ -1,0 +1,84 @@
+name: Build installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        shell: pwsh
+        run: cmake --preset windows-ci-x64 -DENABLE_QT=ON -DENABLE_FRONTEND_API=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build --preset windows-x64 --config RelWithDebInfo --parallel
+
+      - name: Install
+        shell: pwsh
+        run: cmake --install build_x64 --config RelWithDebInfo --prefix release/RelWithDebInfo
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $spec = Get-Content buildspec.json -Raw | ConvertFrom-Json
+          $out = "$($spec.name)-$($spec.version)-windows-x64-installer"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppName=$($spec.displayName)" "/DPluginName=$($spec.name)" "/DAppVersion=$($spec.version)" "/DSourceDir=$PWD\release\RelWithDebInfo\$($spec.name)" "/DOutDir=$PWD\release" "/DOutName=$out" build-aux\installer\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup ha fallito" }
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: release/*.exe
+
+      - name: Upload plugin files (fallback)
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-plugin-files
+          path: release/RelWithDebInfo
+
+  macos:
+    name: macOS
+    runs-on: macos-15
+    env:
+      CODESIGN_IDENT: "-"
+      CODESIGN_TEAM: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select --switch /Applications/Xcode_16.1.0.app/Contents/Developer
+
+      - name: Configure
+        run: cmake --preset macos-ci -DENABLE_QT=ON -DENABLE_FRONTEND_API=ON -DENABLE_CCACHE=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
+
+      - name: Build
+        run: |
+          NAME=$(jq -r .name buildspec.json)
+          cd build_macos
+          xcodebuild ONLY_ACTIVE_ARCH=NO -arch arm64 -arch x86_64 \
+            -project "$NAME.xcodeproj" -target "$NAME" \
+            -destination "generic/platform=macOS,name=Any Mac" \
+            -configuration RelWithDebInfo -parallelizeTargets -hideShellScriptEnvironment build
+
+      - name: Install and package
+        run: |
+          NAME=$(jq -r .name buildspec.json)
+          VER=$(jq -r .version buildspec.json)
+          cmake --install build_macos --config RelWithDebInfo --prefix "$PWD/release/RelWithDebInfo"
+          cp "release/RelWithDebInfo/$NAME.pkg" "release/$NAME-$VER-macos-universal.pkg"
+
+      - name: Upload pkg
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: release/*.pkg
