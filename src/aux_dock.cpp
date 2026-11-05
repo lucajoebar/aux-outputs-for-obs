@@ -106,7 +106,7 @@ static bool EnumSceneCb(void *p, obs_source_t *s)
 {
 	if (!obs_source_removed(s) && !obs_source_is_group(s))
 		static_cast<SourceList *>(p)->append(
-			{QString::fromUtf8(obs_source_get_name(s)), true});
+			qMakePair(QString::fromUtf8(obs_source_get_name(s)), true));
 	return true;
 }
 
@@ -117,7 +117,7 @@ static bool EnumInputCb(void *p, obs_source_t *s)
 	if (!(obs_source_get_output_flags(s) & OBS_SOURCE_VIDEO))
 		return true;
 	static_cast<SourceList *>(p)->append(
-		{QString::fromUtf8(obs_source_get_name(s)), false});
+		qMakePair(QString::fromUtf8(obs_source_get_name(s)), false));
 	return true;
 }
 

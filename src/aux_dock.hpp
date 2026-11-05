@@ -5,6 +5,7 @@
 #include <QFrame>
 #include <QMap>
 #include <QPointer>
+#include <QScreen>
 #include <QTimer>
 #include <QWidget>
 #include <vector>
