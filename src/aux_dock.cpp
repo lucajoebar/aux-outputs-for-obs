@@ -187,6 +187,11 @@ void AuxBar::OnToggled(bool on)
 	}
 }
 
+void AuxBar::SetOn(bool on)
+{
+	toggle->setChecked(on);
+}
+
 void AuxBar::Shutdown(bool immediate)
 {
 	if (out) {

@@ -33,7 +33,7 @@ public:
 
 	void AssignByName(const QString &name);
 	void RefreshSources();
-	void SetOn(bool on) { toggle->setChecked(on); }
+	void SetOn(bool on);
 	void Shutdown(bool immediate = true);
 
 private slots:
