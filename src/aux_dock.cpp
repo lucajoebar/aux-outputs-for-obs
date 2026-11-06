@@ -18,6 +18,7 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cmath>
 
 static const char *kSpecialProgram = "__OBS_PROGRAM__";
 static const char *kSpecialPreview = "__OBS_PREVIEW__";
@@ -29,7 +30,50 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 {
 	setFrameShape(QFrame::StyledPanel);
 
-	auto *lay = new QVBoxLayout(this);
+	auto *mainRow = new QHBoxLayout(this);
+	mainRow->setContentsMargins(8, 8, 8, 8);
+	mainRow->setSpacing(12);
+
+	// Contenitore per il thumbnail con bordo tally (Rosso = ON AIR, Grigio = OFF)
+	thumbFrame = new QFrame(this);
+	thumbFrame->setObjectName(QStringLiteral("thumbFrame"));
+	thumbFrame->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+	thumbFrame->setStyleSheet(QStringLiteral(
+		"QFrame#thumbFrame { border: 2px solid #444444; border-radius: 4px; background: #111111; }"));
+	thumbFrame->setToolTip(QStringLiteral("Monitor AUX live (Standby)"));
+
+	auto *thumbLayout = new QVBoxLayout(thumbFrame);
+	thumbLayout->setContentsMargins(2, 2, 2, 2);
+	thumbLayout->setSpacing(0);
+
+	thumbnail = new AuxThumbnail(thumbFrame);
+
+	// Dimensioni del thumbnail proporzionate all'aspect ratio reale del monitor
+	int maxW = 112;
+	int maxH = 63;
+	int tw = maxW;
+	int th = maxH;
+	if (s) {
+		qreal mw = s->size().width();
+		qreal mh = s->size().height();
+		if (mw > 0 && mh > 0) {
+			float ar = (float)mw / (float)mh;
+			if (ar > (float)maxW / (float)maxH) {
+				tw = maxW;
+				th = std::max((int)std::round((float)maxW / ar), 36);
+			} else {
+				th = maxH;
+				tw = std::max((int)std::round((float)maxH * ar), 36);
+			}
+		}
+	}
+	thumbnail->setFixedSize(tw, th);
+	thumbLayout->addWidget(thumbnail);
+	mainRow->addWidget(thumbFrame);
+
+	auto *rightLay = new QVBoxLayout;
+	rightLay->setSpacing(6);
+
 	num = number;
 	title = new QLabel(this);
 	if (s) {
@@ -43,15 +87,15 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 	QFont f = title->font();
 	f.setBold(true);
 	title->setFont(f);
-	lay->addWidget(title);
+	rightLay->addWidget(title);
 
 	auto *row = new QHBoxLayout;
 	combo = new QComboBox(this);
-	combo->setMinimumHeight(36);
+	combo->setMinimumHeight(34);
 	combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
 	scaleCombo = new QComboBox(this);
-	scaleCombo->setMinimumHeight(36);
+	scaleCombo->setMinimumHeight(34);
 	scaleCombo->setMinimumWidth(115);
 	scaleCombo->addItem(QStringLiteral("Adatta (Fit)"), int(AuxScaleMode::Fit));
 	scaleCombo->addItem(QStringLiteral("Riempi (Fill)"), int(AuxScaleMode::Fill));
@@ -61,14 +105,16 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 
 	toggle = new QPushButton(QStringLiteral("OFF"), this);
 	toggle->setCheckable(true);
-	toggle->setMinimumSize(90, 36);
+	toggle->setMinimumSize(85, 34);
 	toggle->setStyleSheet(QStringLiteral(
 		"QPushButton:checked { background:#c0392b; color:white; font-weight:bold; }"));
 
 	row->addWidget(combo, 1);
 	row->addWidget(scaleCombo);
 	row->addWidget(toggle);
-	lay->addLayout(row);
+	rightLay->addLayout(row);
+
+	mainRow->addLayout(rightLay, 1);
 
 	connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
 		this, &AuxBar::OnComboChanged);
@@ -106,6 +152,8 @@ void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
 AuxBar::~AuxBar()
 {
 	Shutdown(true);
+	if (thumbnail)
+		thumbnail->SetSource(nullptr);
 	if (weak)
 		obs_weak_source_release(weak);
 }
@@ -141,6 +189,8 @@ void AuxBar::SetScaleMode(AuxScaleMode mode)
 		scaleCombo->setCurrentIndex(idx);
 	if (out)
 		out->SetScaleMode(scaleMode);
+	if (thumbnail)
+		thumbnail->SetScaleMode(scaleMode);
 }
 
 void AuxBar::OnScaleChanged(int idx)
@@ -150,6 +200,8 @@ void AuxBar::OnScaleChanged(int idx)
 	scaleMode = static_cast<AuxScaleMode>(scaleCombo->itemData(idx).toInt());
 	if (out)
 		out->SetScaleMode(scaleMode);
+	if (thumbnail)
+		thumbnail->SetScaleMode(scaleMode);
 }
 
 bool AuxBar::IsProgramOrPreview() const
@@ -185,9 +237,6 @@ void AuxBar::AssignByName(const QString &name)
 
 void AuxBar::ApplyToOutput()
 {
-	if (!out)
-		return;
-
 	obs_source_t *s = nullptr;
 	if (targetType == AuxTargetType::Program) {
 		s = obs_get_output_source(0);
@@ -201,8 +250,14 @@ void AuxBar::ApplyToOutput()
 		s = weak ? obs_weak_source_get_source(weak) : nullptr;
 	}
 
-	out->SetScaleMode(scaleMode);
-	out->SetSource(s);
+	if (out) {
+		out->SetScaleMode(scaleMode);
+		out->SetSource(s);
+	}
+	if (thumbnail) {
+		thumbnail->SetScaleMode(scaleMode);
+		thumbnail->SetSource(s);
+	}
 	obs_source_release(s);
 }
 
@@ -296,6 +351,11 @@ void AuxBar::OnToggled(bool on)
 		ApplyToOutput();
 		out->ShowOnScreen(screen);
 		toggle->setText(QStringLiteral("ON AIR"));
+		if (thumbFrame) {
+			thumbFrame->setStyleSheet(QStringLiteral(
+				"QFrame#thumbFrame { border: 2px solid #e74c3c; border-radius: 4px; background: #111111; }"));
+			thumbFrame->setToolTip(QStringLiteral("Monitor AUX LIVE (ON AIR)"));
+		}
 	} else {
 		wantOn = false;
 		Shutdown(true);
@@ -323,6 +383,11 @@ void AuxBar::Shutdown(bool immediate)
 	QSignalBlocker b(toggle);
 	toggle->setChecked(false);
 	toggle->setText(QStringLiteral("OFF"));
+	if (thumbFrame) {
+		thumbFrame->setStyleSheet(QStringLiteral(
+			"QFrame#thumbFrame { border: 2px solid #444444; border-radius: 4px; background: #111111; }"));
+		thumbFrame->setToolTip(QStringLiteral("Monitor AUX live (Standby)"));
+	}
 }
 
 // ---------------------------------------------------------------- AuxDock
@@ -462,6 +527,19 @@ void AuxDock::SyncFromBars()
 			names[k] = b->CustomName();
 		scaleModes[k] = int(b->CurrentScaleMode());
 	}
+}
+
+void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
+{
+	QString standard = QStringLiteral("AUX %1").arg(num);
+	bool ok = false;
+	QString text = QInputDialog::getText(
+		this, QStringLiteral("Rinomina uscita"),
+		QStringLiteral("Nome (vuoto = predefinito):"), QLineEdit::Normal,
+		customName.isEmpty() ? standard : customName, &ok);
+	if (ok)
+		SetCustomName(text.trimmed() == standard ? QString() : text);
+	QFrame::mouseDoubleClickEvent(e);
 }
 
 void AuxDock::ClearBars()

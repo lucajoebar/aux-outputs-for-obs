@@ -1,6 +1,6 @@
 #pragma once
 // Dock "Aux Outputs": una barra per ogni monitor realmente disponibile.
-// Supporta Preview, Program, Scene e Fonti indipendenti, con scaling e auto-avvio.
+// Supporta Preview, Program, Scene e Fonti indipendenti, thumbnail dinamico, scaling e auto-avvio.
 
 #include <QFrame>
 #include <QMap>
@@ -59,10 +59,12 @@ private:
 
 	QString key;
 	QPointer<QScreen> screen;
-	QLabel *title;
-	QComboBox *combo;
-	QComboBox *scaleCombo;
-	QPushButton *toggle;
+	QFrame *thumbFrame = nullptr;
+	AuxThumbnail *thumbnail = nullptr;
+	QLabel *title = nullptr;
+	QComboBox *combo = nullptr;
+	QComboBox *scaleCombo = nullptr;
+	QPushButton *toggle = nullptr;
 	AuxOutput *out = nullptr;
 	obs_weak_source_t *weak = nullptr;
 	enum class AuxTargetType {

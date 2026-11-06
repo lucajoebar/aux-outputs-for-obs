@@ -3,10 +3,11 @@
 Plugin per OBS Studio (30 o superiore): gestisce ogni uscita video fisicamente collegata alla macchina come un'uscita AUX indipendente di un mixer video fisico.
 
 ## Funzionalità principali
+- **Monitor / Thumbnail Dinamico Live**: ogni barra AUX dispone di un piccolo monitor integrato che mostra in tempo reale a 60 FPS il feed video della sorgente assegnata, con cornice tally che si illumina di **rosso (ON AIR)** quando l'uscita è accesa e **grigia (Standby)** quando è spenta. L'aspect ratio del thumbnail segue la forma fisica reale del monitor collegato.
 - **Assegnazione libera ad ogni AUX**: puoi inviare in modo indipendente qualsiasi **Scena**, **Fonte**, oppure **[OBS] Program** e **[OBS] Preview** (con commutazione dinamica in Studio Mode).
 - **Regole di scaling per risoluzioni diverse dal Canvas**:
   - **Adatta (Fit)**: Scala mantenendo le proporzioni corrette, aggiungendo bande nere (letterbox/pillarbox) se l'aspect ratio differisce. Nessun taglio o distorsione.
-  - **Riempi (Fill)**: Riempie interamente il monitor senza deformazioni ritagliando gli eccessi (zoom to fill). Ideale per schermi full-bleed o banner LED.
+  - **Riempi (Fill)**: Riempie interamente il monitor senza deformazioni ritagliando gli eccessi (zoom to fill). Ideale per schermi verticali o banner LED.
   - **Estendi (Stretch)**: Scala forzando l'immagine a occupare tutto lo schermo (anamorfico).
   - **1:1 Centro**: Nessun ridimensionamento; il segnale viene visualizzato pixel per pixel al centro del monitor.
 - **Ridenominazione e controllo uscite**: doppio clic sul titolo dell'AUX per rinominarlo (es. `AUX 1 - LEDWALL`, `AUX 2 - REGIA`). Pulsante ON AIR / OFF individuale per ciascun monitor.

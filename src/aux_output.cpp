@@ -9,36 +9,18 @@
 #include <algorithm>
 #include <cmath>
 
-AuxOutput::AuxOutput() : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint)
+void AuxRenderSource(obs_source_t *source, AuxScaleMode mode, uint32_t cx, uint32_t cy)
 {
-	setAttribute(Qt::WA_NativeWindow);
-	setAttribute(Qt::WA_PaintOnScreen);
-	setAttribute(Qt::WA_NoSystemBackground);
-	setAttribute(Qt::WA_DontCreateNativeAncestors);
-	setCursor(Qt::BlankCursor);
-	setWindowTitle(QStringLiteral("OBS Aux Output"));
-}
-
-AuxOutput::~AuxOutput()
-{
-	DestroyDisplay();
-	SetSource(nullptr);
-}
-
-void AuxOutput::DrawCallback(void *data, uint32_t cx, uint32_t cy)
-{
-	auto *self = static_cast<AuxOutput *>(data);
-	std::lock_guard<std::mutex> lock(self->mtx);
-	if (!self->source)
+	if (!source)
 		return;
 
-	uint32_t sw = std::max(obs_source_get_width(self->source), 1u);
-	uint32_t sh = std::max(obs_source_get_height(self->source), 1u);
+	uint32_t sw = std::max(obs_source_get_width(source), 1u);
+	uint32_t sh = std::max(obs_source_get_height(source), 1u);
 
 	gs_viewport_push();
 	gs_projection_push();
 
-	switch (self->scaleMode) {
+	switch (mode) {
 	case AuxScaleMode::Fit: {
 		// Letterbox / Pillarbox: scala mantenendo le proporzioni senza tagliare l'immagine
 		float scale = std::min((float)cx / (float)sw, (float)cy / (float)sh);
@@ -49,7 +31,7 @@ void AuxOutput::DrawCallback(void *data, uint32_t cx, uint32_t cy)
 
 		gs_ortho(0.0f, (float)sw, 0.0f, (float)sh, -100.0f, 100.0f);
 		gs_set_viewport(x, y, w, h);
-		obs_source_video_render(self->source);
+		obs_source_video_render(source);
 		break;
 	}
 	case AuxScaleMode::Fill: {
@@ -74,14 +56,14 @@ void AuxOutput::DrawCallback(void *data, uint32_t cx, uint32_t cy)
 
 		gs_ortho(crop_x, crop_x + crop_w, crop_y, crop_y + crop_h, -100.0f, 100.0f);
 		gs_set_viewport(0, 0, (int)cx, (int)cy);
-		obs_source_video_render(self->source);
+		obs_source_video_render(source);
 		break;
 	}
 	case AuxScaleMode::Stretch: {
 		// Estendi: scala deformando per occupare l'intera area del display
 		gs_ortho(0.0f, (float)sw, 0.0f, (float)sh, -100.0f, 100.0f);
 		gs_set_viewport(0, 0, (int)cx, (int)cy);
-		obs_source_video_render(self->source);
+		obs_source_video_render(source);
 		break;
 	}
 	case AuxScaleMode::Center: {
@@ -109,13 +91,39 @@ void AuxOutput::DrawCallback(void *data, uint32_t cx, uint32_t cy)
 
 		gs_ortho(ox0, ox1, oy0, oy1, -100.0f, 100.0f);
 		gs_set_viewport(x, y, w, h);
-		obs_source_video_render(self->source);
+		obs_source_video_render(source);
 		break;
 	}
 	}
 
 	gs_projection_pop();
 	gs_viewport_pop();
+}
+
+// ---------------------------------------------------------------- AuxOutput
+
+AuxOutput::AuxOutput() : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint)
+{
+	setAttribute(Qt::WA_NativeWindow);
+	setAttribute(Qt::WA_PaintOnScreen);
+	setAttribute(Qt::WA_NoSystemBackground);
+	setAttribute(Qt::WA_DontCreateNativeAncestors);
+	setCursor(Qt::BlankCursor);
+	setWindowTitle(QStringLiteral("OBS Aux Output"));
+}
+
+AuxOutput::~AuxOutput()
+{
+	DestroyDisplay();
+	SetSource(nullptr);
+}
+
+void AuxOutput::DrawCallback(void *data, uint32_t cx, uint32_t cy)
+{
+	auto *self = static_cast<AuxOutput *>(data);
+	std::lock_guard<std::mutex> lock(self->mtx);
+	if (self->source)
+		AuxRenderSource(self->source, self->scaleMode, cx, cy);
 }
 
 void AuxOutput::SetScaleMode(AuxScaleMode mode)
@@ -136,8 +144,8 @@ void AuxOutput::CreateDisplay()
 		return;
 	qreal dpr = devicePixelRatioF();
 	gs_init_data info = {};
-	info.cx = (uint32_t)(width() * dpr);
-	info.cy = (uint32_t)(height() * dpr);
+	info.cx = (uint32_t)std::max((int)std::round(width() * dpr), 1);
+	info.cy = (uint32_t)std::max((int)std::round(height() * dpr), 1);
 	info.format = GS_BGRA;
 	info.zsformat = GS_ZS_NONE;
 #ifdef _WIN32
@@ -175,8 +183,9 @@ void AuxOutput::resizeEvent(QResizeEvent *)
 {
 	if (display) {
 		qreal dpr = devicePixelRatioF();
-		obs_display_resize(display, (uint32_t)(width() * dpr),
-				   (uint32_t)(height() * dpr));
+		obs_display_resize(display,
+				   (uint32_t)std::max((int)std::round(width() * dpr), 1),
+				   (uint32_t)std::max((int)std::round(height() * dpr), 1));
 	}
 }
 
@@ -215,8 +224,6 @@ void AuxOutput::SetSource(obs_source_t *src)
 	}
 }
 
-// Finestra senza bordi + geometria del monitor (NON showFullScreen():
-// su macOS evita problemi con gli Spaces).
 void AuxOutput::ShowOnScreen(QScreen *screen)
 {
 	if (!screen)
@@ -227,4 +234,106 @@ void AuxOutput::ShowOnScreen(QScreen *screen)
 	setGeometry(screen->geometry());
 	show();
 	raise();
+}
+
+// ---------------------------------------------------------------- AuxThumbnail
+
+AuxThumbnail::AuxThumbnail(QWidget *parent) : QWidget(parent)
+{
+	setAttribute(Qt::WA_NativeWindow);
+	setAttribute(Qt::WA_PaintOnScreen);
+	setAttribute(Qt::WA_NoSystemBackground);
+	setAttribute(Qt::WA_DontCreateNativeAncestors);
+	setAttribute(Qt::WA_OpaquePaintEvent);
+	setAttribute(Qt::WA_StaticContents);
+	setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+}
+
+AuxThumbnail::~AuxThumbnail()
+{
+	DestroyDisplay();
+	SetSource(nullptr);
+}
+
+void AuxThumbnail::DrawCallback(void *data, uint32_t cx, uint32_t cy)
+{
+	auto *self = static_cast<AuxThumbnail *>(data);
+	std::lock_guard<std::mutex> lock(self->mtx);
+	if (self->source)
+		AuxRenderSource(self->source, self->scaleMode, cx, cy);
+}
+
+void AuxThumbnail::CreateDisplay()
+{
+	if (display || !isVisible())
+		return;
+	qreal dpr = devicePixelRatioF();
+	gs_init_data info = {};
+	info.cx = (uint32_t)std::max((int)std::round(width() * dpr), 1);
+	info.cy = (uint32_t)std::max((int)std::round(height() * dpr), 1);
+	info.format = GS_BGRA;
+	info.zsformat = GS_ZS_NONE;
+#ifdef _WIN32
+	info.window.hwnd = (void *)winId();
+#elif defined(__APPLE__)
+	info.window.view = (id)winId();
+#else
+#error "Linux: da implementare (X11/Wayland)"
+#endif
+	display = obs_display_create(&info, 0xFF181818);
+	if (display)
+		obs_display_add_draw_callback(display, DrawCallback, this);
+}
+
+void AuxThumbnail::DestroyDisplay()
+{
+	if (!display)
+		return;
+	obs_display_remove_draw_callback(display, DrawCallback, this);
+	obs_display_destroy(display);
+	display = nullptr;
+}
+
+void AuxThumbnail::showEvent(QShowEvent *)
+{
+	CreateDisplay();
+}
+
+void AuxThumbnail::hideEvent(QHideEvent *)
+{
+	DestroyDisplay();
+}
+
+void AuxThumbnail::resizeEvent(QResizeEvent *)
+{
+	if (display) {
+		qreal dpr = devicePixelRatioF();
+		obs_display_resize(display,
+				   (uint32_t)std::max((int)std::round(width() * dpr), 1),
+				   (uint32_t)std::max((int)std::round(height() * dpr), 1));
+	}
+}
+
+void AuxThumbnail::SetSource(obs_source_t *src)
+{
+	obs_source_t *ref = src ? obs_source_get_ref(src) : nullptr;
+	if (ref)
+		obs_source_inc_showing(ref);
+
+	obs_source_t *old;
+	{
+		std::lock_guard<std::mutex> lock(mtx);
+		old = source;
+		source = ref;
+	}
+	if (old) {
+		obs_source_dec_showing(old);
+		obs_source_release(old);
+	}
+}
+
+void AuxThumbnail::SetScaleMode(AuxScaleMode mode)
+{
+	std::lock_guard<std::mutex> lock(mtx);
+	scaleMode = mode;
 }
