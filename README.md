@@ -1,33 +1,130 @@
 # OBS Aux Outputs
 
-Plugin per OBS Studio (30 o superiore): gestisce ogni uscita video fisicamente collegata alla macchina come un'uscita AUX indipendente di un mixer video fisico.
+🇬🇧 English · 🇮🇹 [Versione italiana](README.it.md)
 
-## Funzionalità principali
-- **Monitor / Thumbnail Dinamico Live**: ogni barra AUX dispone di un piccolo monitor integrato che mostra in tempo reale a 60 FPS il feed video della sorgente assegnata, con cornice tally che si illumina di **rosso (ON AIR)** quando l'uscita è accesa e **grigia (Standby)** quando è spenta. L'aspect ratio del thumbnail segue la forma fisica reale del monitor collegato.
-- **Assegnazione libera ad ogni AUX**: puoi inviare in modo indipendente qualsiasi **Scena**, **Fonte**, oppure **[OBS] Program** e **[OBS] Preview** (con commutazione dinamica in Studio Mode).
-- **Regole di scaling per risoluzioni diverse dal Canvas**:
-  - **Adatta (Fit)**: Scala mantenendo le proporzioni corrette, aggiungendo bande nere (letterbox/pillarbox) se l'aspect ratio differisce. Nessun taglio o distorsione.
-  - **Riempi (Fill)**: Riempie interamente il monitor senza deformazioni ritagliando gli eccessi (zoom to fill). Ideale per schermi verticali o banner LED.
-  - **Estendi (Stretch)**: Scala forzando l'immagine a occupare tutto lo schermo (anamorfico).
-  - **1:1 Centro**: Nessun ridimensionamento; il segnale viene visualizzato pixel per pixel al centro del monitor.
-- **Ridenominazione e controllo uscite**: doppio clic sul titolo dell'AUX per rinominarlo (es. `AUX 1 - LEDWALL`, `AUX 2 - REGIA`). Pulsante ON AIR / OFF individuale per ciascun monitor.
-- **Stato all'avvio di OBS configurabile**: switch dedicato per decidere se riattivare automaticamente le uscite lasciate ON alla sessione precedente oppure farle partire sempre spente (OFF).
-- **Hot-plug dei monitor**: rileva automaticamente monitor collegati o scollegati in tempo reale senza dover riavviare OBS.
+An OBS Studio plugin that turns every monitor or projector connected to your computer into an **independent aux output**, like the aux outputs of a video mixer. For each output you choose what to show (a scene, a single source, or OBS's Program or Preview) without using OBS's built-in projectors and without touching what is currently on air.
 
-## Come ottenere gli installer per Windows e macOS (GitHub Actions)
-Il repository include un workflow GitHub Actions già configurato che compila automaticamente per:
-- **Windows**: pacchetto installer Inno Setup `.exe` (x64) e file `.zip`.
-- **macOS**: pacchetto installatore universale `.pkg` (Apple Silicon arm64 + Intel x86_64).
+Works on **Windows** and **macOS**. Requires OBS Studio **30 or later** (developed and built against OBS 31.1.1).
 
-### Procedura:
-1. Su [github.com](https://github.com) crea un repository **privato** o pubblico (es. `obs-aux-outputs`).
-2. Fai il push o l'upload di tutto il contenuto di questa cartella, inclusa la cartella nascosta `.github`.
-3. Vai nella scheda **Actions** del repository: la pipeline di compilazione si avvierà automaticamente.
-4. Al termine della compilazione, clicca sulla build e scarica dalla sezione **Artifacts**:
-   - `windows-installer`: contiene il file `...-installer.exe` pronto per Windows.
-   - `macos-installer`: contiene il file `...-macos-universal.pkg` pronto per Mac.
+> **Note on the interface language:** the plugin's labels are currently in Italian. This README gives the English meaning of each label. A localized interface that follows OBS's language is planned.
 
-## Installazione manuale degli installer generati
-- **Windows**: Se SmartScreen mostra un avviso, seleziona *Ulteriori informazioni* > *Esegui comunque*.
-- **macOS**: Clic con il tasto destro sul file `.pkg` > *Apri*, oppure consenti l'esecuzione da *Impostazioni di Sistema > Privacy e sicurezza*.
-- Riavvia OBS: troverai il pannello in **Visualizza > Pannelli > Aux Outputs**.
+---
+
+## What it does
+
+### One bar per monitor
+The **Aux Outputs** dock contains one bar for every monitor that is actually connected, ordered left to right according to the screens' positions. With four video outputs you get four bars; with two you get two.
+
+- The monitor showing the main OBS window is **excluded**, so you don't cover the interface by accident. The checkbox *Includi il monitor su cui si trova OBS* ("Include the monitor OBS is on") adds it back (handy for testing with a single screen).
+- The number of bars **follows your monitors in real time**: if you plug in or unplug a projector, the dock updates by itself after about half a second.
+
+### What each bar contains
+- **Live thumbnail** on the left, with the monitor's real aspect ratio. Its border is grey when the output is off and **red when it is on air**. The thumbnail always shows the selected source, even when the output is off, so you can check it before sending it out.
+- **Title**: the output's name plus the monitor's name and resolution (for example `AUX 2 · DELL U2723QE (3840×2160)`).
+- **Source menu**, with these entries:
+  - *Nero* ("Black")
+  - *[OBS] Program*: the same picture as OBS's Program, transitions included
+  - *[OBS] Preview*: the Preview in Studio Mode; outside Studio Mode it shows the current scene
+  - *[Scena] …* ("[Scene] …"): any scene (groups are excluded)
+  - *[Fonte] …* ("[Source] …"): any source that has video (cameras, captures, media, browser sources…)
+- **Scale mode**, for when the monitor's resolution differs from the canvas:
+  - *Adatta (Fit)*: keeps the aspect ratio without cropping, with black bars if needed
+  - *Riempi (Fill)*: covers the whole screen keeping the aspect ratio, cropping the excess
+  - *Estendi (Stretch)*: fills the whole screen by distorting the picture
+  - *1:1 Centro* ("1:1 Center"): native resolution in the middle, no scaling
+- **OFF / ON AIR switch**: opens or closes the output on the monitor.
+
+Changing the source or the scale mode takes effect **immediately**, even while the output is on air.
+
+### The output window
+When an aux is ON AIR, the plugin opens a borderless window that covers exactly that monitor, with the cursor hidden and a black background. The window is independent of Program and Preview: you can show a source on a projector that is not on air.
+
+- **Esc** in the output window turns that output off. An aux turned off with Esc does not turn itself back on.
+- While a source is assigned to an aux, the plugin keeps it **active** (for example a webcam stays open and a video keeps playing) even when it is not in Program.
+
+### Renaming outputs
+**Double-click** a bar to give it a name (for example *Stage*, *Hall*, *Control room*). Leaving the field empty restores the default `AUX n` name. The name stays attached to the monitor.
+
+### Reconnecting monitors
+- If you unplug a monitor while its output is on, the output switches off immediately without affecting OBS.
+- When you plug it back in, the bar reappears with the same source and scale mode, and **the output turns itself back on** if it was on air.
+- Monitors are recognized by name and serial number, so the setup stays valid even if you change port or cable.
+
+### Saving
+Everything is saved **inside the active scene collection**: each output's source, name, scale mode, on/off state, and the two dock options. Each collection therefore has its own aux setup.
+
+- **Switching collection:** when you come back to a collection, the outputs that were on turn on again.
+- **OBS startup:** by default the outputs start **off**, to avoid windows appearing on projectors by surprise. The checkbox *Attiva le uscite all'avvio di OBS* ("Turn outputs on when OBS starts") turns them on at startup as they were when you closed OBS.
+- **Deleted or renamed source:** if you delete the assigned scene or source, the output goes to black. If you rename it, the output follows it.
+
+---
+
+## Installation
+
+### With the installer (recommended)
+Download from the project's **Releases** page:
+- **Windows:** `...-windows-x64-installer.exe`
+- **macOS:** `...-macos-universal.pkg`
+
+The installers are **not signed**:
+- Windows shows the SmartScreen warning: *More info*, then *Run anyway*.
+- macOS blocks a double-click: right-click the `.pkg` and choose *Open*, or go to *System Settings > Privacy & Security > Open Anyway*.
+
+Restart OBS and open the dock from **View > Docks > Aux Outputs**.
+
+### Manually
+- **Windows:** copy the plugin folder to `C:\ProgramData\obs-studio\plugins\obs-aux-outputs\` (it contains `bin\64bit\obs-aux-outputs.dll`).
+- **macOS:** copy `obs-aux-outputs.plugin` to `~/Library/Application Support/obs-studio/plugins/`.
+
+---
+
+## How to use it
+1. Connect your projectors and open **Aux Outputs**.
+2. Pick a source in each bar's menu and check it in the thumbnail.
+3. Press **OFF** to put the output on air on the monitor.
+4. Change the source whenever you like: the output updates instantly.
+
+---
+
+## Known limitations
+- **Linux is not supported** (for now).
+- **Video only:** the plugin does not handle audio.
+- **GPU load:** every thumbnail and every output redraws the scene, so with many outputs and a large canvas the GPU load grows.
+- **Sources stay active:** a source assigned to a bar stays active even when its output is off, because the thumbnail displays it.
+- **No per-aux Take or transitions:** changing the source is a hard cut.
+- **Unsigned installers**, as described above.
+
+## Ideas for the future
+Preview and Take for each aux, per-aux transitions, quick buttons (black, freeze, copy Program), control via hotkeys or WebSocket (Stream Deck, Companion), reduced-rate thumbnails, and an interface localized to OBS's language.
+
+---
+
+## Troubleshooting
+- **I can't see the dock:** restart OBS and check *View > Docks*. If it is missing, make sure OBS is version 30 or later.
+- **I can't see any bar:** you have a single monitor, or the others are not recognized by the system. Tick *Include the monitor OBS is on* to try it out.
+- **The output is black:** the selected source no longer exists or has no video yet. Pick the source again from the menu.
+- **An output doesn't turn on at startup:** enable *Turn outputs on when OBS starts*.
+- **OBS crashes:** send the most recent log file (*Help > Log Files > Show Log Files*).
+
+---
+
+## Building from source
+The project is based on [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate).
+
+```
+cmake --preset windows-x64          # on macOS: cmake --preset macos
+cmake --build --preset windows-x64 --config RelWithDebInfo
+cmake --install build_x64 --config RelWithDebInfo --prefix release/RelWithDebInfo
+```
+
+On Windows you need Visual Studio 2022 with the C++ workload; on macOS you need Xcode. The dependencies (OBS and Qt) are downloaded automatically on the first configure.
+
+Alternatively, GitHub Actions builds everything: every commit on the `main` branch produces the Windows installer and the macOS package, and a `v…` tag (for example `v0.3.0`) attaches them to a release. The tag's version must match `version` in `buildspec.json`.
+
+## Code layout
+- `src/plugin-main.cpp`: module entry point, OBS events and saving into the scene collection
+- `src/aux_dock.*`: the dock, the bars and monitor handling
+- `src/aux_output.*`: the output window, the thumbnail and rendering with the scale modes
+
+## License
+See the `LICENSE` file (GNU GPL v2, like the template this project started from).
