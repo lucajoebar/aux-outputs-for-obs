@@ -2,6 +2,7 @@
 #include "aux_output.hpp"
 
 #include <obs-frontend-api.h>
+#include <obs-module.h>
 #include <util/base.h>
 
 #include <QCheckBox>
@@ -19,6 +20,12 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+
+// Testo localizzato dai file data/locale/*.ini (lingua di OBS, con ripiego su en-US)
+static QString Tr(const char *key)
+{
+	return QString::fromUtf8(obs_module_text(key));
+}
 
 static const char *kSpecialProgram = "__OBS_PROGRAM__";
 static const char *kSpecialPreview = "__OBS_PREVIEW__";
@@ -40,7 +47,7 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 	thumbFrame->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 	thumbFrame->setStyleSheet(QStringLiteral(
 		"QFrame#thumbFrame { border: 2px solid #444444; border-radius: 4px; background: #111111; }"));
-	thumbFrame->setToolTip(QStringLiteral("Monitor AUX live (Standby)"));
+	thumbFrame->setToolTip(Tr("AuxOutputs.Bar.Thumb.Standby"));
 
 	auto *thumbLayout = new QVBoxLayout(thumbFrame);
 	thumbLayout->setContentsMargins(2, 2, 2, 2);
@@ -97,13 +104,13 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 	scaleCombo = new QComboBox(this);
 	scaleCombo->setMinimumHeight(34);
 	scaleCombo->setMinimumWidth(115);
-	scaleCombo->addItem(QStringLiteral("Adatta (Fit)"), int(AuxScaleMode::Fit));
-	scaleCombo->addItem(QStringLiteral("Riempi (Fill)"), int(AuxScaleMode::Fill));
-	scaleCombo->addItem(QStringLiteral("Estendi (Stretch)"), int(AuxScaleMode::Stretch));
-	scaleCombo->addItem(QStringLiteral("1:1 Centro"), int(AuxScaleMode::Center));
-	scaleCombo->setToolTip(QStringLiteral("Regola di scaling quando la risoluzione del monitor differisce dal Canvas"));
+	scaleCombo->addItem(Tr("AuxOutputs.Scale.Fit"), int(AuxScaleMode::Fit));
+	scaleCombo->addItem(Tr("AuxOutputs.Scale.Fill"), int(AuxScaleMode::Fill));
+	scaleCombo->addItem(Tr("AuxOutputs.Scale.Stretch"), int(AuxScaleMode::Stretch));
+	scaleCombo->addItem(Tr("AuxOutputs.Scale.Center"), int(AuxScaleMode::Center));
+	scaleCombo->setToolTip(Tr("AuxOutputs.Scale.Tooltip"));
 
-	toggle = new QPushButton(QStringLiteral("OFF"), this);
+	toggle = new QPushButton(Tr("AuxOutputs.Bar.Off"), this);
 	toggle->setCheckable(true);
 	toggle->setMinimumSize(85, 34);
 	toggle->setStyleSheet(QStringLiteral(
@@ -125,9 +132,9 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 
 void AuxBar::UpdateTitle()
 {
-	QString name = customName.isEmpty() ? QStringLiteral("AUX %1").arg(num) : customName;
+	QString name = customName.isEmpty() ? Tr("AuxOutputs.Bar.DefaultName").arg(num) : customName;
 	title->setText(name + QStringLiteral("  ·  ") + screenInfo);
-	title->setToolTip(QStringLiteral("Doppio clic per rinominare l'uscita"));
+	title->setToolTip(Tr("AuxOutputs.Bar.RenameTooltip"));
 }
 
 void AuxBar::SetCustomName(const QString &n)
@@ -138,11 +145,11 @@ void AuxBar::SetCustomName(const QString &n)
 
 void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
 {
-	QString standard = QStringLiteral("AUX %1").arg(num);
+	QString standard = Tr("AuxOutputs.Bar.DefaultName").arg(num);
 	bool ok = false;
 	QString text = QInputDialog::getText(
-		this, QStringLiteral("Rinomina uscita"),
-		QStringLiteral("Nome (vuoto = predefinito):"), QLineEdit::Normal,
+		this, Tr("AuxOutputs.Bar.RenameTitle"),
+		Tr("AuxOutputs.Bar.RenamePrompt"), QLineEdit::Normal,
 		customName.isEmpty() ? standard : customName, &ok);
 	if (ok)
 		SetCustomName(text.trimmed() == standard ? QString() : text);
@@ -315,13 +322,13 @@ void AuxBar::RefreshSources()
 
 	QSignalBlocker blocker(combo);
 	combo->clear();
-	combo->addItem(QStringLiteral("— Nero —"), QString());
-	combo->addItem(QStringLiteral("[OBS] Program"), QString::fromLatin1(kSpecialProgram));
-	combo->addItem(QStringLiteral("[OBS] Preview"), QString::fromLatin1(kSpecialPreview));
+	combo->addItem(Tr("AuxOutputs.Source.Black"), QString());
+	combo->addItem(Tr("AuxOutputs.Source.Program"), QString::fromLatin1(kSpecialProgram));
+	combo->addItem(Tr("AuxOutputs.Source.Preview"), QString::fromLatin1(kSpecialPreview));
 	for (const auto &e : scenes)
-		combo->addItem(QStringLiteral("[Scena] ") + e.first, e.first);
+		combo->addItem(Tr("AuxOutputs.Source.SceneFmt").arg(e.first), e.first);
 	for (const auto &e : inputs)
-		combo->addItem(QStringLiteral("[Fonte] ") + e.first, e.first);
+		combo->addItem(Tr("AuxOutputs.Source.SourceFmt").arg(e.first), e.first);
 
 	int idx = combo->findData(cur);
 	if (idx >= 0) {
@@ -367,11 +374,11 @@ void AuxBar::OnToggled(bool on)
 		});
 		ApplyToOutput();
 		out->ShowOnScreen(screen);
-		toggle->setText(QStringLiteral("ON AIR"));
+		toggle->setText(Tr("AuxOutputs.Bar.OnAir"));
 		if (thumbFrame) {
 			thumbFrame->setStyleSheet(QStringLiteral(
 				"QFrame#thumbFrame { border: 2px solid #e74c3c; border-radius: 4px; background: #111111; }"));
-			thumbFrame->setToolTip(QStringLiteral("Monitor AUX LIVE (ON AIR)"));
+			thumbFrame->setToolTip(Tr("AuxOutputs.Bar.Thumb.Live"));
 		}
 	} else {
 		wantOn = false;
@@ -399,11 +406,11 @@ void AuxBar::Shutdown(bool immediate)
 	}
 	QSignalBlocker b(toggle);
 	toggle->setChecked(false);
-	toggle->setText(QStringLiteral("OFF"));
+	toggle->setText(Tr("AuxOutputs.Bar.Off"));
 	if (thumbFrame) {
 		thumbFrame->setStyleSheet(QStringLiteral(
 			"QFrame#thumbFrame { border: 2px solid #444444; border-radius: 4px; background: #111111; }"));
-		thumbFrame->setToolTip(QStringLiteral("Monitor AUX live (Standby)"));
+		thumbFrame->setToolTip(Tr("AuxOutputs.Bar.Thumb.Standby"));
 	}
 }
 
@@ -422,21 +429,19 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 {
 	auto *lay = new QVBoxLayout(this);
 	includeMain = new QCheckBox(
-		QStringLiteral("Includi il monitor su cui si trova OBS"), this);
+		Tr("AuxOutputs.Dock.IncludeMain"), this);
 	lay->addWidget(includeMain);
 
 	autoStartOnLaunch = new QCheckBox(
-		QStringLiteral("Attiva le uscite all'avvio di OBS"), this);
-	autoStartOnLaunch->setToolTip(
-		QStringLiteral("Se attivo, all'avvio di OBS riaccende le uscite che erano ON alla chiusura.\n"
-		               "Se disattivo, tutte le uscite partono sempre spente."));
+		Tr("AuxOutputs.Dock.AutoStart"), this);
+	autoStartOnLaunch->setToolTip(Tr("AuxOutputs.Dock.AutoStart.Tooltip"));
 	lay->addWidget(autoStartOnLaunch);
 
 	barsLayout = new QVBoxLayout;
 	lay->addLayout(barsLayout);
 
 	emptyLabel = new QLabel(
-		QStringLiteral("Nessun monitor disponibile per le uscite aux."),
+		Tr("AuxOutputs.Dock.NoMonitors"),
 		this);
 	lay->addWidget(emptyLabel);
 	lay->addStretch(1);
