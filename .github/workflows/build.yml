@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    tags: ['v*']
 
 jobs:
   windows:
@@ -82,3 +83,38 @@ jobs:
         with:
           name: macos-installer
           path: release/*.pkg
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Controlla che il tag corrisponda alla versione
+        run: |
+          VER=$(jq -r .version buildspec.json)
+          if [ "${GITHUB_REF_NAME#v}" != "$VER" ]; then
+            echo "Il tag $GITHUB_REF_NAME non corrisponde alla versione $VER in buildspec.json"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+
+      - name: Allega gli installer alla release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          FILES=$(ls dist/windows-installer/*.exe dist/macos-installer/*.pkg)
+          echo "$FILES"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" $FILES --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" $FILES --title "$GITHUB_REF_NAME" --generate-notes --prerelease
+          fi
