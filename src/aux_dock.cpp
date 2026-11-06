@@ -8,6 +8,9 @@
 #include <QComboBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QMouseEvent>
 #include <QLabel>
 #include <QPair>
 #include <QPushButton>
@@ -24,15 +27,16 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 	setFrameShape(QFrame::StyledPanel);
 
 	auto *lay = new QVBoxLayout(this);
+	num = number;
 	title = new QLabel(this);
 	if (s) {
 		qreal dpr = s->devicePixelRatio();
-		title->setText(QStringLiteral("AUX %1  ·  %2  (%3×%4)")
-				       .arg(number)
-				       .arg(s->name())
-				       .arg(int(s->size().width() * dpr))
-				       .arg(int(s->size().height() * dpr)));
+		screenInfo = QStringLiteral("%1  (%2×%3)")
+				     .arg(s->name())
+				     .arg(int(s->size().width() * dpr))
+				     .arg(int(s->size().height() * dpr));
 	}
+	UpdateTitle();
 	QFont f = title->font();
 	f.setBold(true);
 	title->setFont(f);
@@ -54,6 +58,32 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 	connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
 		this, &AuxBar::OnComboChanged);
 	connect(toggle, &QPushButton::toggled, this, &AuxBar::OnToggled);
+}
+
+void AuxBar::UpdateTitle()
+{
+	QString name = customName.isEmpty() ? QStringLiteral("AUX %1").arg(num) : customName;
+	title->setText(name + QStringLiteral("  ·  ") + screenInfo);
+	title->setToolTip(QStringLiteral("Doppio clic per rinominare l'uscita"));
+}
+
+void AuxBar::SetCustomName(const QString &n)
+{
+	customName = n.trimmed();
+	UpdateTitle();
+}
+
+void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
+{
+	QString standard = QStringLiteral("AUX %1").arg(num);
+	bool ok = false;
+	QString text = QInputDialog::getText(
+		this, QStringLiteral("Rinomina uscita"),
+		QStringLiteral("Nome (vuoto = predefinito):"), QLineEdit::Normal,
+		customName.isEmpty() ? standard : customName, &ok);
+	if (ok)
+		SetCustomName(text.trimmed() == standard ? QString() : text);
+	QFrame::mouseDoubleClickEvent(e);
 }
 
 AuxBar::~AuxBar()
@@ -174,15 +204,20 @@ void AuxBar::OnToggled(bool on)
 			toggle->setChecked(false);
 			return;
 		}
+		wantOn = true;
 		if (out)
 			return;
 		out = new AuxOutput();
 		connect(out, &AuxOutput::dismissed, this,
-			[this]() { Shutdown(false); });
+			[this]() {
+			wantOn = false;
+			Shutdown(false);
+		});
 		ApplyToOutput();
 		out->ShowOnScreen(screen);
 		toggle->setText(QStringLiteral("ON AIR"));
 	} else {
+		wantOn = false;
 		Shutdown(true);
 	}
 }
@@ -313,16 +348,23 @@ void AuxDock::ShutdownAll()
 		b->Shutdown(true);
 }
 
-void AuxDock::SyncFromBars(QMap<QString, bool> *wasOn)
+void AuxDock::SyncFromBars()
 {
 	for (AuxBar *b : bars) {
+		const QString &k = b->Key();
 		QString n = b->CurrentName();
 		if (n.isEmpty())
-			assignments.remove(b->Key());
+			assignments.remove(k);
 		else
-			assignments[b->Key()] = n;
-		if (wasOn)
-			(*wasOn)[b->Key()] = b->IsOn();
+			assignments[k] = n;
+		if (b->WantsOn())
+			onKeys.insert(k);
+		else
+			onKeys.remove(k);
+		if (b->CustomName().isEmpty())
+			names.remove(k);
+		else
+			names[k] = b->CustomName();
 	}
 }
 
@@ -338,8 +380,7 @@ void AuxDock::ClearBars()
 
 void AuxDock::RebuildBars()
 {
-	QMap<QString, bool> wasOn;
-	SyncFromBars(&wasOn);
+	SyncFromBars();
 	ClearBars();
 
 	QScreen *mainScreen = MainScreen();
@@ -362,22 +403,32 @@ void AuxDock::RebuildBars()
 		auto *bar = new AuxBar(s, key, ++number, this);
 		barsLayout->addWidget(bar);
 		bars.push_back(bar);
+		bar->SetCustomName(names.value(key));
 		bar->AssignByName(assignments.value(key));
 		bar->RefreshSources();
-		if (wasOn.value(key, false))
-			bar->SetOn(true);
+		if (onKeys.contains(key))
+			bar->SetOn(true); // riaccende dopo riconnessione monitor o cambio collection
 	}
 	emptyLabel->setVisible(bars.empty());
 }
 
 void AuxDock::Save(obs_data_t *data)
 {
-	SyncFromBars(nullptr);
+	SyncFromBars();
+	QSet<QString> keys;
+	for (auto it = assignments.constBegin(); it != assignments.constEnd(); ++it)
+		keys.insert(it.key());
+	for (auto it = names.constBegin(); it != names.constEnd(); ++it)
+		keys.insert(it.key());
+	keys.unite(onKeys);
+
 	obs_data_array_t *arr = obs_data_array_create();
-	for (auto it = assignments.constBegin(); it != assignments.constEnd(); ++it) {
+	for (const QString &k : keys) {
 		obs_data_t *item = obs_data_create();
-		obs_data_set_string(item, "screen", it.key().toUtf8().constData());
-		obs_data_set_string(item, "source", it.value().toUtf8().constData());
+		obs_data_set_string(item, "screen", k.toUtf8().constData());
+		obs_data_set_string(item, "source", assignments.value(k).toUtf8().constData());
+		obs_data_set_string(item, "name", names.value(k).toUtf8().constData());
+		obs_data_set_bool(item, "on", onKeys.contains(k));
 		obs_data_array_push_back(arr, item);
 		obs_data_release(item);
 	}
@@ -390,6 +441,8 @@ void AuxDock::Load(obs_data_t *data)
 {
 	ClearBars(); // niente sync: i dati vecchi appartengono alla collezione precedente
 	assignments.clear();
+	names.clear();
+	onKeys.clear();
 
 	obs_data_array_t *arr = obs_data_get_array(data, "aux_outputs");
 	if (arr) {
@@ -398,8 +451,17 @@ void AuxDock::Load(obs_data_t *data)
 			obs_data_t *item = obs_data_array_item(arr, i);
 			QString k = QString::fromUtf8(obs_data_get_string(item, "screen"));
 			QString s = QString::fromUtf8(obs_data_get_string(item, "source"));
-			if (!k.isEmpty() && !s.isEmpty())
-				assignments[k] = s;
+			QString n = QString::fromUtf8(obs_data_get_string(item, "name"));
+			if (!k.isEmpty()) {
+				if (!s.isEmpty())
+					assignments[k] = s;
+				if (!n.isEmpty())
+					names[k] = n;
+				// All'avvio di OBS gli aux restano spenti; nei cambi di
+				// collection tornano come erano.
+				if (!firstLoad && obs_data_get_bool(item, "on"))
+					onKeys.insert(k);
+			}
 			obs_data_release(item);
 		}
 		obs_data_array_release(arr);
@@ -408,5 +470,6 @@ void AuxDock::Load(obs_data_t *data)
 		QSignalBlocker b(includeMain);
 		includeMain->setChecked(obs_data_get_bool(data, "aux_include_main"));
 	}
+	firstLoad = false;
 	RebuildBars();
 }
