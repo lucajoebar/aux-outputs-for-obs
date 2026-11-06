@@ -6,15 +6,16 @@
 #include "aux_dock.hpp"
 
 OBS_DECLARE_MODULE()
+OBS_MODULE_USE_DEFAULT_LOCALE("obs-aux-outputs", "en-US")
 
 MODULE_EXPORT const char *obs_module_name(void)
 {
-	return "Aux Outputs";
+	return obs_module_text("AuxOutputs.Module.Name");
 }
 
 MODULE_EXPORT const char *obs_module_description(void)
 {
-	return "Uscite video aux indipendenti, una per monitor disponibile";
+	return obs_module_text("AuxOutputs.Module.Description");
 }
 
 static QPointer<AuxDock> g_dock;
@@ -67,7 +68,7 @@ MODULE_EXPORT void obs_module_post_load(void)
 {
 	auto *dock = new AuxDock();
 	g_dock = dock;
-	if (!obs_frontend_add_dock_by_id("aux-outputs", "Aux Outputs", dock)) {
+	if (!obs_frontend_add_dock_by_id("aux-outputs", obs_module_text("AuxOutputs.Dock.Title"), dock)) {
 		blog(LOG_WARNING, "[obs-aux-outputs] impossibile aggiungere il dock");
 		delete dock;
 		return;
