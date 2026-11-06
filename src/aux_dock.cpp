@@ -529,19 +529,6 @@ void AuxDock::SyncFromBars()
 	}
 }
 
-void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
-{
-	QString standard = QStringLiteral("AUX %1").arg(num);
-	bool ok = false;
-	QString text = QInputDialog::getText(
-		this, QStringLiteral("Rinomina uscita"),
-		QStringLiteral("Nome (vuoto = predefinito):"), QLineEdit::Normal,
-		customName.isEmpty() ? standard : customName, &ok);
-	if (ok)
-		SetCustomName(text.trimmed() == standard ? QString() : text);
-	QFrame::mouseDoubleClickEvent(e);
-}
-
 void AuxDock::ClearBars()
 {
 	for (AuxBar *b : bars) {
