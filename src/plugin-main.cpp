@@ -30,6 +30,12 @@ static void on_frontend_event(enum obs_frontend_event ev, void *)
 	case OBS_FRONTEND_EVENT_SCENE_LIST_CHANGED:
 		g_dock->RefreshSources();
 		break;
+	case OBS_FRONTEND_EVENT_SCENE_CHANGED:
+	case OBS_FRONTEND_EVENT_PREVIEW_SCENE_CHANGED:
+	case OBS_FRONTEND_EVENT_STUDIO_MODE_ENABLED:
+	case OBS_FRONTEND_EVENT_STUDIO_MODE_DISABLED:
+		g_dock->UpdateProgramPreview();
+		break;
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
 	case OBS_FRONTEND_EVENT_EXIT:
 		// i display vanno distrutti prima che OBS chiuda il grafico

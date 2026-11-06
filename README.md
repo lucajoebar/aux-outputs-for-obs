@@ -1,27 +1,32 @@
 # OBS Aux Outputs
 
-Plugin per OBS Studio (30 o superiore): una barra "aux" per ogni monitor collegato,
-con menu scene/fonti e interruttore ON AIR. Le barre seguono i monitor disponibili.
+Plugin per OBS Studio (30 o superiore): gestisce ogni uscita video fisicamente collegata alla macchina come un'uscita AUX indipendente di un mixer video fisico.
 
-## Come ottenere gli installer (nessuno strumento da installare)
-1. Su github.com crea un repository **privato** (es. `obs-aux-outputs`).
-2. Add file > Upload files: trascina TUTTO il contenuto di questa cartella,
-   comprese le cartelle nascoste (`.github`). Su macOS premi Cmd+Shift+. nel
-   Finder per vederle. Poi "Commit changes" sul branch main.
-3. Apri la scheda **Actions**: la build parte da sola (circa 10-20 minuti).
-4. A build verde, apri l'esecuzione e scarica dalla sezione **Artifacts**:
-   - `...windows-x64...` -> contiene `...-installer.exe` (e uno zip)
-   - `...macos-universal...` -> contiene il `.pkg`
+## Funzionalità principali
+- **Assegnazione libera ad ogni AUX**: puoi inviare in modo indipendente qualsiasi **Scena**, **Fonte**, oppure **[OBS] Program** e **[OBS] Preview** (con commutazione dinamica in Studio Mode).
+- **Regole di scaling per risoluzioni diverse dal Canvas**:
+  - **Adatta (Fit)**: Scala mantenendo le proporzioni corrette, aggiungendo bande nere (letterbox/pillarbox) se l'aspect ratio differisce. Nessun taglio o distorsione.
+  - **Riempi (Fill)**: Riempie interamente il monitor senza deformazioni ritagliando gli eccessi (zoom to fill). Ideale per schermi full-bleed o banner LED.
+  - **Estendi (Stretch)**: Scala forzando l'immagine a occupare tutto lo schermo (anamorfico).
+  - **1:1 Centro**: Nessun ridimensionamento; il segnale viene visualizzato pixel per pixel al centro del monitor.
+- **Ridenominazione e controllo uscite**: doppio clic sul titolo dell'AUX per rinominarlo (es. `AUX 1 - LEDWALL`, `AUX 2 - REGIA`). Pulsante ON AIR / OFF individuale per ciascun monitor.
+- **Stato all'avvio di OBS configurabile**: switch dedicato per decidere se riattivare automaticamente le uscite lasciate ON alla sessione precedente oppure farle partire sempre spente (OFF).
+- **Hot-plug dei monitor**: rileva automaticamente monitor collegati o scollegati in tempo reale senza dover riavviare OBS.
 
-## Installare (versioni non firmate)
-- Windows: SmartScreen dice "Windows ha protetto il PC" -> Maggiori informazioni -> Esegui comunque.
-- macOS: tasto destro sul .pkg -> Apri; oppure Impostazioni di Sistema >
-  Privacy e sicurezza > "Apri comunque".
-Poi riavvia OBS: Visualizza > Pannelli > Aux Outputs.
+## Come ottenere gli installer per Windows e macOS (GitHub Actions)
+Il repository include un workflow GitHub Actions già configurato che compila automaticamente per:
+- **Windows**: pacchetto installer Inno Setup `.exe` (x64) e file `.zip`.
+- **macOS**: pacchetto installatore universale `.pkg` (Apple Silicon arm64 + Intel x86_64).
 
-## Nuova versione
-Cambia `version` in `buildspec.json` (modifica dal sito), poi commit: riparte la build.
+### Procedura:
+1. Su [github.com](https://github.com) crea un repository **privato** o pubblico (es. `obs-aux-outputs`).
+2. Fai il push o l'upload di tutto il contenuto di questa cartella, inclusa la cartella nascosta `.github`.
+3. Vai nella scheda **Actions** del repository: la pipeline di compilazione si avvierà automaticamente.
+4. Al termine della compilazione, clicca sulla build e scarica dalla sezione **Artifacts**:
+   - `windows-installer`: contiene il file `...-installer.exe` pronto per Windows.
+   - `macos-installer`: contiene il file `...-macos-universal.pkg` pronto per Mac.
 
-## Note
-- Linux non supportato per ora (il job è disattivato).
-- `buildspec.json`: author, website ed email sono da personalizzare.
+## Installazione manuale degli installer generati
+- **Windows**: Se SmartScreen mostra un avviso, seleziona *Ulteriori informazioni* > *Esegui comunque*.
+- **macOS**: Clic con il tasto destro sul file `.pkg` > *Apri*, oppure consenti l'esecuzione da *Impostazioni di Sistema > Privacy e sicurezza*.
+- Riavvia OBS: troverai il pannello in **Visualizza > Pannelli > Aux Outputs**.

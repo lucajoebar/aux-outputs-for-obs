@@ -1,6 +1,6 @@
 #pragma once
 // Dock "Aux Outputs": una barra per ogni monitor realmente disponibile.
-// Le barre si ricostruiscono da sole quando i monitor cambiano.
+// Supporta Preview, Program, Scene e Fonti indipendenti, con scaling e auto-avvio.
 
 #include <QFrame>
 #include <QMap>
@@ -12,6 +12,8 @@
 #include <vector>
 #include <obs.h>
 
+#include "aux_output.hpp"
+
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -19,7 +21,6 @@ class QMouseEvent;
 class QPushButton;
 class QScreen;
 class QVBoxLayout;
-class AuxOutput;
 
 class AuxBar : public QFrame {
 	Q_OBJECT
@@ -34,31 +35,44 @@ public:
 	bool WantsOn() const { return wantOn; } // volontà dell'utente, anche se il monitor è assente
 	QString CustomName() const { return customName; }
 	void SetCustomName(const QString &n);
-	QString CurrentName() const; // nome attuale della sorgente ("" = nero)
+	QString CurrentName() const; // nome attuale ("" = nero, speciale o nome sorgente)
+	AuxScaleMode CurrentScaleMode() const;
+	void SetScaleMode(AuxScaleMode mode);
 
 	void AssignByName(const QString &name);
 	void RefreshSources();
 	void SetOn(bool on);
 	void Shutdown(bool immediate = true);
+	void ApplyToOutput();
+	bool IsProgramOrPreview() const;
 
 protected:
 	void mouseDoubleClickEvent(QMouseEvent *e) override;
 
 private slots:
 	void OnComboChanged(int idx);
+	void OnScaleChanged(int idx);
 	void OnToggled(bool on);
 
 private:
-	void ApplyToOutput();
 	void UpdateTitle();
 
 	QString key;
 	QPointer<QScreen> screen;
 	QLabel *title;
 	QComboBox *combo;
+	QComboBox *scaleCombo;
 	QPushButton *toggle;
 	AuxOutput *out = nullptr;
 	obs_weak_source_t *weak = nullptr;
+	enum class AuxTargetType {
+		None,
+		Program,
+		Preview,
+		Source
+	} targetType = AuxTargetType::None;
+	QString targetSourceName;
+	AuxScaleMode scaleMode = AuxScaleMode::Fit;
 	int num = 0;
 	QString screenInfo;
 	QString customName;
@@ -74,6 +88,7 @@ public:
 	void Save(obs_data_t *data);
 	void Load(obs_data_t *data);
 	void ShutdownAll();
+	void UpdateProgramPreview();
 
 public slots:
 	void RebuildBars();
@@ -91,13 +106,15 @@ private:
 	QScreen *MainScreen() const;
 
 	QCheckBox *includeMain;
+	QCheckBox *autoStartOnLaunch;
 	QLabel *emptyLabel;
 	QVBoxLayout *barsLayout;
 	std::vector<AuxBar *> bars;
-	QMap<QString, QString> assignments; // chiave monitor -> nome sorgente
+	QMap<QString, QString> assignments; // chiave monitor -> nome sorgente o id speciale
 	QMap<QString, QString> names;       // chiave monitor -> nome personalizzato dell'uscita
+	QMap<QString, int> scaleModes;      // chiave monitor -> modalità scala (0=Fit, 1=Fill, 2=Stretch, 3=Center)
 	QSet<QString> onKeys;               // monitor che l'utente voleva accesi
-	bool firstLoad = true;              // al primo caricamento (avvio OBS) non riaccende
+	bool firstLoad = true;              // primo caricamento all'avvio di OBS
 	QTimer rebuildTimer;
 	QTimer refreshTimer;
 };

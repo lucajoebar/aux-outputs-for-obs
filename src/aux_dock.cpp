@@ -19,6 +19,9 @@
 #include <QVBoxLayout>
 #include <algorithm>
 
+static const char *kSpecialProgram = "__OBS_PROGRAM__";
+static const char *kSpecialPreview = "__OBS_PREVIEW__";
+
 // ---------------------------------------------------------------- AuxBar
 
 AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
@@ -46,17 +49,31 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 	combo = new QComboBox(this);
 	combo->setMinimumHeight(36);
 	combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+	scaleCombo = new QComboBox(this);
+	scaleCombo->setMinimumHeight(36);
+	scaleCombo->setMinimumWidth(115);
+	scaleCombo->addItem(QStringLiteral("Adatta (Fit)"), int(AuxScaleMode::Fit));
+	scaleCombo->addItem(QStringLiteral("Riempi (Fill)"), int(AuxScaleMode::Fill));
+	scaleCombo->addItem(QStringLiteral("Estendi (Stretch)"), int(AuxScaleMode::Stretch));
+	scaleCombo->addItem(QStringLiteral("1:1 Centro"), int(AuxScaleMode::Center));
+	scaleCombo->setToolTip(QStringLiteral("Regola di scaling quando la risoluzione del monitor differisce dal Canvas"));
+
 	toggle = new QPushButton(QStringLiteral("OFF"), this);
 	toggle->setCheckable(true);
 	toggle->setMinimumSize(90, 36);
 	toggle->setStyleSheet(QStringLiteral(
 		"QPushButton:checked { background:#c0392b; color:white; font-weight:bold; }"));
+
 	row->addWidget(combo, 1);
+	row->addWidget(scaleCombo);
 	row->addWidget(toggle);
 	lay->addLayout(row);
 
 	connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
 		this, &AuxBar::OnComboChanged);
+	connect(scaleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+		this, &AuxBar::OnScaleChanged);
 	connect(toggle, &QPushButton::toggled, this, &AuxBar::OnToggled);
 }
 
@@ -95,14 +112,49 @@ AuxBar::~AuxBar()
 
 QString AuxBar::CurrentName() const
 {
-	QString name;
-	if (weak) {
+	if (targetType == AuxTargetType::Program)
+		return QString::fromLatin1(kSpecialProgram);
+	if (targetType == AuxTargetType::Preview)
+		return QString::fromLatin1(kSpecialPreview);
+	if (targetType == AuxTargetType::Source && weak) {
 		obs_source_t *s = obs_weak_source_get_source(weak);
+		QString name;
 		if (s && !obs_source_removed(s))
 			name = QString::fromUtf8(obs_source_get_name(s));
 		obs_source_release(s);
+		return name;
 	}
-	return name;
+	return QString();
+}
+
+AuxScaleMode AuxBar::CurrentScaleMode() const
+{
+	return scaleMode;
+}
+
+void AuxBar::SetScaleMode(AuxScaleMode mode)
+{
+	scaleMode = mode;
+	QSignalBlocker b(scaleCombo);
+	int idx = scaleCombo->findData(int(mode));
+	if (idx >= 0)
+		scaleCombo->setCurrentIndex(idx);
+	if (out)
+		out->SetScaleMode(scaleMode);
+}
+
+void AuxBar::OnScaleChanged(int idx)
+{
+	if (idx < 0)
+		return;
+	scaleMode = static_cast<AuxScaleMode>(scaleCombo->itemData(idx).toInt());
+	if (out)
+		out->SetScaleMode(scaleMode);
+}
+
+bool AuxBar::IsProgramOrPreview() const
+{
+	return targetType == AuxTargetType::Program || targetType == AuxTargetType::Preview;
 }
 
 void AuxBar::AssignByName(const QString &name)
@@ -111,12 +163,22 @@ void AuxBar::AssignByName(const QString &name)
 		obs_weak_source_release(weak);
 		weak = nullptr;
 	}
-	if (!name.isEmpty()) {
+	targetSourceName.clear();
+
+	if (name == QString::fromLatin1(kSpecialProgram)) {
+		targetType = AuxTargetType::Program;
+	} else if (name == QString::fromLatin1(kSpecialPreview)) {
+		targetType = AuxTargetType::Preview;
+	} else if (!name.isEmpty()) {
+		targetType = AuxTargetType::Source;
+		targetSourceName = name;
 		obs_source_t *s = obs_get_source_by_name(name.toUtf8().constData());
 		if (s) {
 			weak = obs_source_get_weak_source(s);
 			obs_source_release(s);
 		}
+	} else {
+		targetType = AuxTargetType::None;
 	}
 	ApplyToOutput();
 }
@@ -125,7 +187,21 @@ void AuxBar::ApplyToOutput()
 {
 	if (!out)
 		return;
-	obs_source_t *s = weak ? obs_weak_source_get_source(weak) : nullptr;
+
+	obs_source_t *s = nullptr;
+	if (targetType == AuxTargetType::Program) {
+		s = obs_get_output_source(0);
+		if (!s)
+			s = obs_frontend_get_current_scene();
+	} else if (targetType == AuxTargetType::Preview) {
+		s = obs_frontend_get_current_preview_scene();
+		if (!s)
+			s = obs_frontend_get_current_scene();
+	} else if (targetType == AuxTargetType::Source) {
+		s = weak ? obs_weak_source_get_source(weak) : nullptr;
+	}
+
+	out->SetScaleMode(scaleMode);
 	out->SetSource(s);
 	obs_source_release(s);
 }
@@ -153,19 +229,7 @@ static bool EnumInputCb(void *p, obs_source_t *s)
 
 void AuxBar::RefreshSources()
 {
-	// Se la sorgente assegnata non esiste più, torna a nero.
-	QString curName;
-	if (weak) {
-		obs_source_t *cur = obs_weak_source_get_source(weak);
-		if (cur && !obs_source_removed(cur)) {
-			curName = QString::fromUtf8(obs_source_get_name(cur));
-		} else {
-			obs_weak_source_release(weak);
-			weak = nullptr;
-			ApplyToOutput();
-		}
-		obs_source_release(cur);
-	}
+	QString cur = CurrentName();
 
 	SourceList scenes, inputs;
 	obs_enum_scenes(EnumSceneCb, &scenes);
@@ -180,13 +244,28 @@ void AuxBar::RefreshSources()
 	QSignalBlocker blocker(combo);
 	combo->clear();
 	combo->addItem(QStringLiteral("— Nero —"), QString());
+	combo->addItem(QStringLiteral("[OBS] Program"), QString::fromLatin1(kSpecialProgram));
+	combo->addItem(QStringLiteral("[OBS] Preview"), QString::fromLatin1(kSpecialPreview));
 	for (const auto &e : scenes)
 		combo->addItem(QStringLiteral("[Scena] ") + e.first, e.first);
 	for (const auto &e : inputs)
 		combo->addItem(QStringLiteral("[Fonte] ") + e.first, e.first);
 
-	int idx = combo->findData(curName);
-	combo->setCurrentIndex(idx < 0 ? 0 : idx);
+	int idx = combo->findData(cur);
+	if (idx >= 0) {
+		combo->setCurrentIndex(idx);
+	} else if (!cur.isEmpty() && targetType == AuxTargetType::Source) {
+		// La sorgente non esiste più: reset a nero
+		if (weak) {
+			obs_weak_source_release(weak);
+			weak = nullptr;
+		}
+		targetType = AuxTargetType::None;
+		combo->setCurrentIndex(0);
+		ApplyToOutput();
+	} else {
+		combo->setCurrentIndex(0);
+	}
 }
 
 void AuxBar::OnComboChanged(int idx)
@@ -208,6 +287,7 @@ void AuxBar::OnToggled(bool on)
 		if (out)
 			return;
 		out = new AuxOutput();
+		out->SetScaleMode(scaleMode);
 		connect(out, &AuxOutput::dismissed, this,
 			[this]() {
 			wantOn = false;
@@ -262,6 +342,13 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	includeMain = new QCheckBox(
 		QStringLiteral("Includi il monitor su cui si trova OBS"), this);
 	lay->addWidget(includeMain);
+
+	autoStartOnLaunch = new QCheckBox(
+		QStringLiteral("Attiva le uscite all'avvio di OBS"), this);
+	autoStartOnLaunch->setToolTip(
+		QStringLiteral("Se attivo, all'avvio di OBS riaccende le uscite che erano ON alla chiusura.\n"
+		               "Se disattivo, tutte le uscite partono sempre spente."));
+	lay->addWidget(autoStartOnLaunch);
 
 	barsLayout = new QVBoxLayout;
 	lay->addLayout(barsLayout);
@@ -342,6 +429,14 @@ void AuxDock::RefreshSources()
 		b->RefreshSources();
 }
 
+void AuxDock::UpdateProgramPreview()
+{
+	for (AuxBar *b : bars) {
+		if (b->IsProgramOrPreview())
+			b->ApplyToOutput();
+	}
+}
+
 void AuxDock::ShutdownAll()
 {
 	for (AuxBar *b : bars)
@@ -365,6 +460,7 @@ void AuxDock::SyncFromBars()
 			names.remove(k);
 		else
 			names[k] = b->CustomName();
+		scaleModes[k] = int(b->CurrentScaleMode());
 	}
 }
 
@@ -405,6 +501,7 @@ void AuxDock::RebuildBars()
 		bars.push_back(bar);
 		bar->SetCustomName(names.value(key));
 		bar->AssignByName(assignments.value(key));
+		bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(key, int(AuxScaleMode::Fit))));
 		bar->RefreshSources();
 		if (onKeys.contains(key))
 			bar->SetOn(true); // riaccende dopo riconnessione monitor o cambio collection
@@ -420,6 +517,8 @@ void AuxDock::Save(obs_data_t *data)
 		keys.insert(it.key());
 	for (auto it = names.constBegin(); it != names.constEnd(); ++it)
 		keys.insert(it.key());
+	for (auto it = scaleModes.constBegin(); it != scaleModes.constEnd(); ++it)
+		keys.insert(it.key());
 	keys.unite(onKeys);
 
 	obs_data_array_t *arr = obs_data_array_create();
@@ -428,6 +527,7 @@ void AuxDock::Save(obs_data_t *data)
 		obs_data_set_string(item, "screen", k.toUtf8().constData());
 		obs_data_set_string(item, "source", assignments.value(k).toUtf8().constData());
 		obs_data_set_string(item, "name", names.value(k).toUtf8().constData());
+		obs_data_set_int(item, "scale_mode", scaleModes.value(k, int(AuxScaleMode::Fit)));
 		obs_data_set_bool(item, "on", onKeys.contains(k));
 		obs_data_array_push_back(arr, item);
 		obs_data_release(item);
@@ -435,6 +535,7 @@ void AuxDock::Save(obs_data_t *data)
 	obs_data_set_array(data, "aux_outputs", arr);
 	obs_data_array_release(arr);
 	obs_data_set_bool(data, "aux_include_main", includeMain->isChecked());
+	obs_data_set_bool(data, "aux_auto_start", autoStartOnLaunch->isChecked());
 }
 
 void AuxDock::Load(obs_data_t *data)
@@ -442,7 +543,14 @@ void AuxDock::Load(obs_data_t *data)
 	ClearBars(); // niente sync: i dati vecchi appartengono alla collezione precedente
 	assignments.clear();
 	names.clear();
+	scaleModes.clear();
 	onKeys.clear();
+
+	bool autoStart = obs_data_get_bool(data, "aux_auto_start");
+	{
+		QSignalBlocker b(autoStartOnLaunch);
+		autoStartOnLaunch->setChecked(autoStart);
+	}
 
 	obs_data_array_t *arr = obs_data_get_array(data, "aux_outputs");
 	if (arr) {
@@ -452,14 +560,18 @@ void AuxDock::Load(obs_data_t *data)
 			QString k = QString::fromUtf8(obs_data_get_string(item, "screen"));
 			QString s = QString::fromUtf8(obs_data_get_string(item, "source"));
 			QString n = QString::fromUtf8(obs_data_get_string(item, "name"));
+			int sm = (int)obs_data_get_int(item, "scale_mode");
+			bool wasOn = obs_data_get_bool(item, "on");
+
 			if (!k.isEmpty()) {
 				if (!s.isEmpty())
 					assignments[k] = s;
 				if (!n.isEmpty())
 					names[k] = n;
-				// All'avvio di OBS gli aux restano spenti; nei cambi di
-				// collection tornano come erano.
-				if (!firstLoad && obs_data_get_bool(item, "on"))
+				scaleModes[k] = sm;
+				// Se autoStart è abilitato, o se non è il primo caricamento (cambio collection),
+				// ripristiniamo lo stato ON salvato.
+				if ((!firstLoad || autoStart) && wasOn)
 					onKeys.insert(k);
 			}
 			obs_data_release(item);

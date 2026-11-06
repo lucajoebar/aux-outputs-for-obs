@@ -1,6 +1,6 @@
 #pragma once
 // Una singola uscita aux: finestra senza bordi su un monitor che renderizza
-// una sorgente/scena OBS scelta, indipendente da Program/Preview.
+// una sorgente/scena OBS scelta, Program o Preview, con modalità di scaling configurabili.
 
 #include <QWidget>
 #include <mutex>
@@ -8,11 +8,19 @@
 
 class QScreen;
 
+enum class AuxScaleMode {
+	Fit = 0,     // Adatta (Letterbox / Pillarbox) - mantiene proporzioni senza tagliare
+	Fill = 1,    // Riempi (Zoom / Crop) - copre tutto lo schermo tagliando gli eccessi
+	Stretch = 2, // Estendi (Stretch) - deforma per occupare l'intero schermo
+	Center = 3   // 1:1 Pixel (Centro) - risoluzione nativa al centro senza scala
+};
+
 class AuxOutput : public QWidget {
 	Q_OBJECT
 
 	obs_display_t *display = nullptr;
 	obs_source_t *source = nullptr; // riferimento forte, protetto da mtx
+	AuxScaleMode scaleMode = AuxScaleMode::Fit;
 	mutable std::mutex mtx;
 
 	static void DrawCallback(void *data, uint32_t cx, uint32_t cy);
@@ -36,5 +44,7 @@ public:
 
 	// nullptr = nero. Tiene "viva" la sorgente anche fuori da Program.
 	void SetSource(obs_source_t *src);
+	void SetScaleMode(AuxScaleMode mode);
+	AuxScaleMode GetScaleMode() const;
 	void ShowOnScreen(QScreen *screen);
 };
