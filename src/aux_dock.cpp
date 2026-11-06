@@ -284,6 +284,23 @@ static bool EnumInputCb(void *p, obs_source_t *s)
 
 void AuxBar::RefreshSources()
 {
+	// Sorgente assegnata cancellata o scomparsa: torna a nero e rilascia i riferimenti
+	// (uscita e thumbnail tengono un riferimento forte alla sorgente).
+	if (targetType == AuxTargetType::Source) {
+		obs_source_t *s = weak ? obs_weak_source_get_source(weak) : nullptr;
+		bool gone = !s || obs_source_removed(s);
+		obs_source_release(s);
+		if (gone) {
+			if (weak) {
+				obs_weak_source_release(weak);
+				weak = nullptr;
+			}
+			targetType = AuxTargetType::None;
+			targetSourceName.clear();
+			ApplyToOutput();
+		}
+	}
+
 	QString cur = CurrentName();
 
 	SourceList scenes, inputs;
