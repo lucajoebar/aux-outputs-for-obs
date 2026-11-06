@@ -6,7 +6,7 @@ An OBS Studio plugin that turns every monitor or projector connected to your com
 
 Works on **Windows** and **macOS**. Requires OBS Studio **30 or later** (developed and built against OBS 31.1.1).
 
-> **Note on the interface language:** the plugin's labels are currently in Italian. This README gives the English meaning of each label. A localized interface that follows OBS's language is planned.
+> **Interface language:** the plugin follows OBS's language. English and Italian are included; any other language falls back to English. Translations are plain `.ini` files in `data/locale`, so adding a language is just a matter of translating one file.
 
 ---
 
@@ -15,23 +15,23 @@ Works on **Windows** and **macOS**. Requires OBS Studio **30 or later** (develop
 ### One bar per monitor
 The **Aux Outputs** dock contains one bar for every monitor that is actually connected, ordered left to right according to the screens' positions. With four video outputs you get four bars; with two you get two.
 
-- The monitor showing the main OBS window is **excluded**, so you don't cover the interface by accident. The checkbox *Includi il monitor su cui si trova OBS* ("Include the monitor OBS is on") adds it back (handy for testing with a single screen).
+- The monitor showing the main OBS window is **excluded**, so you don't cover the interface by accident. The checkbox *Include the monitor OBS is on* adds it back (handy for testing with a single screen).
 - The number of bars **follows your monitors in real time**: if you plug in or unplug a projector, the dock updates by itself after about half a second.
 
 ### What each bar contains
 - **Live thumbnail** on the left, with the monitor's real aspect ratio. Its border is grey when the output is off and **red when it is on air**. The thumbnail always shows the selected source, even when the output is off, so you can check it before sending it out.
 - **Title**: the output's name plus the monitor's name and resolution (for example `AUX 2 · DELL U2723QE (3840×2160)`).
 - **Source menu**, with these entries:
-  - *Nero* ("Black")
+  - *Black*
   - *[OBS] Program*: the same picture as OBS's Program, transitions included
   - *[OBS] Preview*: the Preview in Studio Mode; outside Studio Mode it shows the current scene
-  - *[Scena] …* ("[Scene] …"): any scene (groups are excluded)
-  - *[Fonte] …* ("[Source] …"): any source that has video (cameras, captures, media, browser sources…)
+  - *[Scene] …*: any scene (groups are excluded)
+  - *[Source] …*: any source that has video (cameras, captures, media, browser sources…)
 - **Scale mode**, for when the monitor's resolution differs from the canvas:
-  - *Adatta (Fit)*: keeps the aspect ratio without cropping, with black bars if needed
-  - *Riempi (Fill)*: covers the whole screen keeping the aspect ratio, cropping the excess
-  - *Estendi (Stretch)*: fills the whole screen by distorting the picture
-  - *1:1 Centro* ("1:1 Center"): native resolution in the middle, no scaling
+  - *Fit*: keeps the aspect ratio without cropping, with black bars if needed
+  - *Fill*: covers the whole screen keeping the aspect ratio, cropping the excess
+  - *Stretch*: fills the whole screen by distorting the picture
+  - *1:1 Center*: native resolution in the middle, no scaling
 - **OFF / ON AIR switch**: opens or closes the output on the monitor.
 
 Changing the source or the scale mode takes effect **immediately**, even while the output is on air.
@@ -54,7 +54,7 @@ When an aux is ON AIR, the plugin opens a borderless window that covers exactly 
 Everything is saved **inside the active scene collection**: each output's source, name, scale mode, on/off state, and the two dock options. Each collection therefore has its own aux setup.
 
 - **Switching collection:** when you come back to a collection, the outputs that were on turn on again.
-- **OBS startup:** by default the outputs start **off**, to avoid windows appearing on projectors by surprise. The checkbox *Attiva le uscite all'avvio di OBS* ("Turn outputs on when OBS starts") turns them on at startup as they were when you closed OBS.
+- **OBS startup:** by default the outputs start **off**, to avoid windows appearing on projectors by surprise. The checkbox *Turn outputs on when OBS starts* turns them on at startup as they were when you closed OBS.
 - **Deleted or renamed source:** if you delete the assigned scene or source, the output goes to black. If you rename it, the output follows it.
 
 ---
@@ -95,7 +95,7 @@ Restart OBS and open the dock from **View > Docks > Aux Outputs**.
 - **Unsigned installers**, as described above.
 
 ## Ideas for the future
-Preview and Take for each aux, per-aux transitions, quick buttons (black, freeze, copy Program), control via hotkeys or WebSocket (Stream Deck, Companion), reduced-rate thumbnails, and an interface localized to OBS's language.
+Preview and Take for each aux, per-aux transitions, quick buttons (black, freeze, copy Program), control via hotkeys or WebSocket (Stream Deck, Companion), and reduced-rate thumbnails.
 
 ---
 
@@ -125,6 +125,7 @@ Alternatively, GitHub Actions builds everything: every commit on the `main` bran
 - `src/plugin-main.cpp`: module entry point, OBS events and saving into the scene collection
 - `src/aux_dock.*`: the dock, the bars and monitor handling
 - `src/aux_output.*`: the output window, the thumbnail and rendering with the scale modes
+- `data/locale/*.ini`: interface texts (`en-US.ini` is the base and fallback, `it-IT.ini` is the Italian translation)
 
 ## License
 See the `LICENSE` file (GNU GPL v2, like the template this project started from).

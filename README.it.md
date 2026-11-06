@@ -6,6 +6,8 @@ Plugin per OBS Studio che trasforma ogni monitor o proiettore collegato al compu
 
 Funziona su **Windows** e **macOS**. Richiede OBS Studio **30 o superiore** (sviluppato e compilato contro OBS 31.1.1).
 
+> **Lingua dell'interfaccia:** il plugin segue la lingua di OBS. Sono incluse inglese e italiano; per ogni altra lingua si usa l'inglese. Le traduzioni sono semplici file `.ini` in `data/locale`: aggiungere una lingua significa tradurre un solo file.
+
 ---
 
 ## Cosa fa
@@ -123,6 +125,7 @@ In alternativa, GitHub Actions compila tutto: a ogni commit sul branch `main` pr
 - `src/plugin-main.cpp`: punto di ingresso del modulo, eventi di OBS e salvataggio nella scene collection
 - `src/aux_dock.*`: il pannello, le barre e la gestione dei monitor
 - `src/aux_output.*`: la finestra di uscita, il thumbnail e il rendering con le modalità di scala
+- `data/locale/*.ini`: i testi dell'interfaccia (`en-US.ini` è la base e il ripiego, `it-IT.ini` la traduzione italiana)
 
 ## Licenza
 Vedi il file `LICENSE` (GNU GPL v2, come il template di partenza).
