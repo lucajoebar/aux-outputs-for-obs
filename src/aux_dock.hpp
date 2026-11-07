@@ -85,6 +85,15 @@ private:
 class AuxDock : public QWidget {
 	Q_OBJECT
 public:
+	struct AuxOutputState {
+		QString key;
+		QString name;
+		QString source;
+		QString sourceLabel;
+		bool on = false;
+		int scaleMode = int(AuxScaleMode::Fit);
+	};
+
 	explicit AuxDock(QWidget *parent = nullptr);
 	~AuxDock() override;
 
@@ -92,6 +101,10 @@ public:
 	void Load(obs_data_t *data);
 	void ShutdownAll();
 	void UpdateProgramPreview();
+	std::vector<AuxOutputState> CollectAuxOutputStates() const;
+	bool SetOutputSourceByKey(const QString &key, const QString &sourceName);
+	bool SetOutputScaleByKey(const QString &key, int scaleMode);
+	bool SetOutputStateByKey(const QString &key, bool on);
 
 public slots:
 	void RebuildBars();

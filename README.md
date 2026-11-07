@@ -1,141 +1,248 @@
-# OBS Aux Outputs
+#include <obs-module.h>
+#include <obs-frontend-api.h>
+#include <util/base.h>
+#include <QPointer>
 
-🇬🇧 English · 🇮🇹 [Versione italiana](README.it.md)
+#include "aux_dock.hpp"
 
-An OBS Studio plugin that turns every monitor or projector connected to your computer into an **independent aux output**, like the aux outputs of a video mixer. For each output you choose what to show (a scene, a single source, or OBS's Program or Preview) without using OBS's built-in projectors and without touching what is currently on air.
+#if __has_include(<obs-websocket-api.h>)
+#include <obs-websocket-api.h>
+#define AUX_HAS_WEBSOCKET_API 1
+#else
+#define AUX_HAS_WEBSOCKET_API 0
+#endif
 
-Works on **Windows** and **macOS**. Requires OBS Studio **30 or later** (developed and built against OBS 31.1.1).
+OBS_DECLARE_MODULE()
+OBS_MODULE_USE_DEFAULT_LOCALE("obs-aux-outputs", "en-US")
 
-> **Interface language:** the plugin follows OBS's language. English and Italian are included; any other language falls back to English. Translations are plain `.ini` files in `data/locale`, so adding a language is just a matter of translating one file.
+MODULE_EXPORT const char *obs_module_name(void)
+{
+	return obs_module_text("AuxOutputs.Module.Name");
+}
 
----
+MODULE_EXPORT const char *obs_module_description(void)
+{
+	return obs_module_text("AuxOutputs.Module.Description");
+}
 
-## What it does
+static QPointer<AuxDock> g_dock;
 
-### One bar per monitor
-The **Aux Outputs** dock contains one bar for every monitor that is actually connected, ordered left to right according to the screens' positions. With four video outputs you get four bars; with two you get two.
+#if AUX_HAS_WEBSOCKET_API
+static obs_websocket_vendor g_vendor = nullptr;
 
-- The monitor showing the main OBS window is **excluded**, so you don't cover the interface by accident. The checkbox *Include the monitor OBS is on* adds it back (handy for testing with a single screen).
-- The number of bars **follows your monitors in real time**: if you plug in or unplug a projector, the dock updates by itself after about half a second.
+static obs_data_t *aux_output_to_data(const AuxDock::AuxOutputState &output)
+{
+	obs_data_t *item = obs_data_create();
+	obs_data_set_string(item, "key", output.key.toUtf8().constData());
+	obs_data_set_string(item, "name", output.name.toUtf8().constData());
+	obs_data_set_string(item, "source", output.source.toUtf8().constData());
+	obs_data_set_string(item, "sourceLabel", output.sourceLabel.toUtf8().constData());
+	obs_data_set_bool(item, "on", output.on);
+	obs_data_set_int(item, "scaleMode", output.scaleMode);
+	return item;
+}
 
-### What each bar contains
-- **Thumbnail** on the left, with the monitor's real aspect ratio. Its border is grey when the output is off and **red when it is on air**. The thumbnail always shows the selected source, even when the output is off, so you can check it before sending it out. How often it is redrawn is set by the dock's *Thumbnails* selector (see below).
-- **Title**: the output's name plus the monitor's name and resolution (for example `AUX 2 · DELL U2723QE (3840×2160)`).
-- **Source menu**, with these entries:
-  - *Black*
-  - *[OBS] Program*: the same picture as OBS's Program, transitions included
-  - *[OBS] Preview*: the Preview in Studio Mode; outside Studio Mode it shows the current scene
-  - *[Scene] …*: any scene (groups are excluded)
-  - *[Source] …*: any source that has video (cameras, captures, media, browser sources…)
-- **Scale mode**, for when the monitor's resolution differs from the canvas:
-  - *Fit*: keeps the aspect ratio without cropping, with black bars if needed
-  - *Fill*: covers the whole screen keeping the aspect ratio, cropping the excess
-  - *Stretch*: fills the whole screen by distorting the picture
-  - *1:1 Center*: native resolution in the middle, no scaling
-- **OFF / ON AIR switch**: opens or closes the output on the monitor.
+static void aux_emit_output_event(const char *event_name, const std::vector<AuxDock::AuxOutputState> &outputs)
+{
+	if (!g_vendor)
+		return;
 
-Changing the source or the scale mode takes effect **immediately**, even while the output is on air.
+	obs_data_t *payload = obs_data_create();
+	obs_data_array_t *arr = obs_data_array_create();
+	for (const auto &output : outputs) {
+		obs_data_t *item = aux_output_to_data(output);
+		obs_data_array_push_back(arr, item);
+		obs_data_release(item);
+	}
+	obs_data_set_array(payload, "outputs", arr);
+	obs_data_array_release(arr);
+	obs_websocket_vendor_emit_event(g_vendor, event_name, payload);
+	obs_data_release(payload);
+}
 
-### Thumbnail refresh rate
-A single selector at the top of the dock, **Thumbnails**, sets how often all the thumbnails are redrawn:
+static void aux_emit_all_output_event()
+{
+	if (!g_dock)
+		return;
+	aux_emit_output_event("AuxOutputsChanged", g_dock->CollectAuxOutputStates());
+}
 
-- *Static*: redrawn only when something changes (source, scale mode, resizing). Lowest cost.
-- *1 Hz*: once per second (**default**). Enough to confirm you selected the right thing.
-- *5 Hz*: five times per second.
-- *Real-time*: every OBS frame. The most GPU-hungry option, with one extra scene render per thumbnail per frame.
+static void aux_get_outputs_request(obs_data_t *request_data, obs_data_t *response_data, void *priv_data)
+{
+	UNUSED_PARAMETER(request_data);
+	UNUSED_PARAMETER(priv_data);
 
-The red/grey border always updates instantly, whatever the rate. The setting is saved in the scene collection. It only affects the thumbnails: the output windows on the monitors always run in real time.
+	obs_data_set_bool(response_data, "success", false);
+	if (!g_dock) {
+		obs_data_set_string(response_data, "error", "Aux dock unavailable");
+		return;
+	}
 
-### The output window
-When an aux is ON AIR, the plugin opens a borderless window that covers exactly that monitor, with the cursor hidden and a black background. The window is independent of Program and Preview: you can show a source on a projector that is not on air.
+	obs_data_array_t *arr = obs_data_array_create();
+	for (const auto &output : g_dock->CollectAuxOutputStates()) {
+		obs_data_t *item = aux_output_to_data(output);
+		obs_data_array_push_back(arr, item);
+		obs_data_release(item);
+	}
+	obs_data_set_array(response_data, "outputs", arr);
+	obs_data_array_release(arr);
+	obs_data_set_bool(response_data, "success", true);
+}
 
-- **Esc** in the output window turns that output off. An aux turned off with Esc does not turn itself back on.
-- While a source is assigned to an aux, the plugin keeps it **active** (for example a webcam stays open and a video keeps playing) even when it is not in Program.
+static void aux_set_source_request(obs_data_t *request_data, obs_data_t *response_data, void *priv_data)
+{
+	UNUSED_PARAMETER(priv_data);
+	obs_data_set_bool(response_data, "success", false);
+	if (!g_dock) {
+		obs_data_set_string(response_data, "error", "Aux dock unavailable");
+		return;
+	}
 
-### Renaming outputs
-**Double-click** a bar to give it a name (for example *Stage*, *Hall*, *Control room*). Leaving the field empty restores the default `AUX n` name. The name stays attached to the monitor.
+	QString key = QString::fromUtf8(obs_data_get_string(request_data, "screenKey"));
+	QString source = QString::fromUtf8(obs_data_get_string(request_data, "source"));
+	if (key.isEmpty()) {
+		obs_data_set_string(response_data, "error", "Missing screenKey");
+		return;
+	}
+	if (!g_dock->SetOutputSourceByKey(key, source)) {
+		obs_data_set_string(response_data, "error", "Unknown AUX output");
+		return;
+	}
+	obs_data_set_bool(response_data, "success", true);
+	obs_data_set_string(response_data, "screenKey", key.toUtf8().constData());
+	obs_data_set_string(response_data, "source", source.toUtf8().constData());
+	aux_emit_all_output_event();
+}
 
-### Reconnecting monitors
-- If you unplug a monitor while its output is on, the output switches off immediately without affecting OBS.
-- When you plug it back in, the bar reappears with the same source and scale mode, and **the output turns itself back on** if it was on air.
-- Monitors are recognized by name and serial number, so the setup stays valid even if you change port or cable.
+static void aux_set_scale_request(obs_data_t *request_data, obs_data_t *response_data, void *priv_data)
+{
+	UNUSED_PARAMETER(priv_data);
+	obs_data_set_bool(response_data, "success", false);
+	if (!g_dock) {
+		obs_data_set_string(response_data, "error", "Aux dock unavailable");
+		return;
+	}
 
-### Saving
-Everything is saved **inside the active scene collection**: each output's source, name, scale mode, on/off state, and the two dock options. Each collection therefore has its own aux setup.
+	QString key = QString::fromUtf8(obs_data_get_string(request_data, "screenKey"));
+	int scaleMode = (int)obs_data_get_int(request_data, "scaleMode");
+	if (key.isEmpty()) {
+		obs_data_set_string(response_data, "error", "Missing screenKey");
+		return;
+	}
+	if (!g_dock->SetOutputScaleByKey(key, scaleMode)) {
+		obs_data_set_string(response_data, "error", "Unknown AUX output");
+		return;
+	}
+	obs_data_set_bool(response_data, "success", true);
+	obs_data_set_string(response_data, "screenKey", key.toUtf8().constData());
+	obs_data_set_int(response_data, "scaleMode", scaleMode);
+	aux_emit_all_output_event();
+}
 
-- **Switching collection:** when you come back to a collection, the outputs that were on turn on again.
-- **OBS startup:** by default the outputs start **off**, to avoid windows appearing on projectors by surprise. The checkbox *Turn outputs on when OBS starts* turns them on at startup as they were when you closed OBS.
-- **Deleted or renamed source:** if you delete the assigned scene or source, the output goes to black. If you rename it, the output follows it.
+static void aux_set_state_request(obs_data_t *request_data, obs_data_t *response_data, void *priv_data)
+{
+	UNUSED_PARAMETER(priv_data);
+	obs_data_set_bool(response_data, "success", false);
+	if (!g_dock) {
+		obs_data_set_string(response_data, "error", "Aux dock unavailable");
+		return;
+	}
 
----
+	QString key = QString::fromUtf8(obs_data_get_string(request_data, "screenKey"));
+	bool on = obs_data_get_bool(request_data, "on");
+	if (key.isEmpty()) {
+		obs_data_set_string(response_data, "error", "Missing screenKey");
+		return;
+	}
+	if (!g_dock->SetOutputStateByKey(key, on)) {
+		obs_data_set_string(response_data, "error", "Unknown AUX output");
+		return;
+	}
+	obs_data_set_bool(response_data, "success", true);
+	obs_data_set_string(response_data, "screenKey", key.toUtf8().constData());
+	obs_data_set_bool(response_data, "on", on);
+	aux_emit_all_output_event();
+}
 
-## Installation
+static void RegisterAuxVendorApi()
+{
+	g_vendor = obs_websocket_register_vendor("obs-aux-outputs");
+	if (!g_vendor) {
+		blog(LOG_WARNING, "[obs-aux-outputs] failed to register vendor with obs-websocket");
+		return;
+	}
 
-### With the installer (recommended)
-Download from the project's **Releases** page:
-- **Windows:** `...-windows-x64-installer.exe`
-- **macOS:** `...-macos-universal.pkg`
+	obs_websocket_vendor_register_request(g_vendor, "GetAuxOutputs", aux_get_outputs_request, nullptr);
+	obs_websocket_vendor_register_request(g_vendor, "SetAuxOutputSource", aux_set_source_request, nullptr);
+	obs_websocket_vendor_register_request(g_vendor, "SetAuxOutputScale", aux_set_scale_request, nullptr);
+	obs_websocket_vendor_register_request(g_vendor, "SetAuxOutputState", aux_set_state_request, nullptr);
+}
+#endif
 
-The installers are **not signed**:
-- Windows shows the SmartScreen warning: *More info*, then *Run anyway*.
-- macOS blocks a double-click: right-click the `.pkg` and choose *Open*, or go to *System Settings > Privacy & Security > Open Anyway*.
+static void on_frontend_event(enum obs_frontend_event ev, void *)
+{
+	if (!g_dock)
+		return;
+	switch (ev) {
+	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
+		g_dock->RebuildBars();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_LIST_CHANGED:
+		g_dock->RefreshSources();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_CHANGED:
+	case OBS_FRONTEND_EVENT_TRANSITION_CHANGED:
+	case OBS_FRONTEND_EVENT_PREVIEW_SCENE_CHANGED:
+	case OBS_FRONTEND_EVENT_STUDIO_MODE_ENABLED:
+	case OBS_FRONTEND_EVENT_STUDIO_MODE_DISABLED:
+		g_dock->UpdateProgramPreview();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
+	case OBS_FRONTEND_EVENT_EXIT:
+		g_dock->ShutdownAll();
+		break;
+	default:
+		break;
+	}
+}
 
-Restart OBS and open the dock from **View > Docks > Aux Outputs**.
+static void on_save_load(obs_data_t *data, bool saving, void *)
+{
+	if (!g_dock)
+		return;
+	if (saving)
+		g_dock->Save(data);
+	else
+		g_dock->Load(data);
+}
 
-### Manually
-- **Windows:** copy the plugin folder to `C:\ProgramData\obs-studio\plugins\obs-aux-outputs\` (it contains `bin\64bit\obs-aux-outputs.dll`).
-- **macOS:** copy `obs-aux-outputs.plugin` to `~/Library/Application Support/obs-studio/plugins/`.
+bool obs_module_load(void)
+{
+	blog(LOG_INFO, "[obs-aux-outputs] caricato");
+	return true;
+}
 
----
+MODULE_EXPORT void obs_module_post_load(void)
+{
+	auto *dock = new AuxDock();
+	g_dock = dock;
+	if (!obs_frontend_add_dock_by_id("aux-outputs", obs_module_text("AuxOutputs.Dock.Title"), dock)) {
+		blog(LOG_WARNING, "[obs-aux-outputs] impossibile aggiungere il dock");
+		delete dock;
+		return;
+	}
+	obs_frontend_add_event_callback(on_frontend_event, nullptr);
+	obs_frontend_add_save_callback(on_save_load, nullptr);
 
-## How to use it
-1. Connect your projectors and open **Aux Outputs**.
-2. Pick a source in each bar's menu and check it in the thumbnail.
-3. Press **OFF** to put the output on air on the monitor.
-4. Change the source whenever you like: the output updates instantly.
+#if AUX_HAS_WEBSOCKET_API
+	RegisterAuxVendorApi();
+#else
+	blog(LOG_WARNING, "[obs-aux-outputs] obs-websocket vendor API unavailable; install obs-websocket and its headers to enable Companion support");
+#endif
+}
 
----
-
-## Known limitations
-- **Linux is not supported** (for now).
-- **Video only:** the plugin does not handle audio.
-- **GPU load:** every output redraws the scene in real time, and so do the thumbnails in *Real-time* mode. With many outputs and a large canvas the GPU load grows; use a lower thumbnail rate to reduce it.
-- **Sources stay active:** a source assigned to a bar stays active even when its output is off, because the thumbnail displays it.
-- **No per-aux Take or transitions:** changing the source is a hard cut.
-- **Unsigned installers**, as described above.
-
-## Ideas for the future
-Preview and Take for each aux, per-aux transitions, quick buttons (black, freeze, copy Program), and control via hotkeys or WebSocket (Stream Deck, Companion).
-
----
-
-## Troubleshooting
-- **I can't see the dock:** restart OBS and check *View > Docks*. If it is missing, make sure OBS is version 30 or later.
-- **I can't see any bar:** you have a single monitor, or the others are not recognized by the system. Tick *Include the monitor OBS is on* to try it out.
-- **The output is black:** the selected source no longer exists or has no video yet. Pick the source again from the menu.
-- **An output doesn't turn on at startup:** enable *Turn outputs on when OBS starts*.
-- **OBS crashes:** send the most recent log file (*Help > Log Files > Show Log Files*).
-
----
-
-## Building from source
-The project is based on [obs-plugintemplate](https://github.com/obsproject/obs-plugintemplate).
-
-```
-cmake --preset windows-x64          # on macOS: cmake --preset macos
-cmake --build --preset windows-x64 --config RelWithDebInfo
-cmake --install build_x64 --config RelWithDebInfo --prefix release/RelWithDebInfo
-```
-
-On Windows you need Visual Studio 2022 with the C++ workload; on macOS you need Xcode. The dependencies (OBS and Qt) are downloaded automatically on the first configure.
-
-Alternatively, GitHub Actions builds everything: every commit on the `main` branch produces the Windows installer and the macOS package, and a `v…` tag (for example `v0.3.0`) attaches them to a release. The tag's version must match `version` in `buildspec.json`.
-
-## Code layout
-- `src/plugin-main.cpp`: module entry point, OBS events and saving into the scene collection
-- `src/aux_dock.*`: the dock, the bars and monitor handling
-- `src/aux_output.*`: the output window, the thumbnail and rendering with the scale modes
-- `data/locale/*.ini`: interface texts (`en-US.ini` is the base and fallback, `it-IT.ini` is the Italian translation)
-
-## License
-See the `LICENSE` file (GNU GPL v2, like the template this project started from).
+void obs_module_unload(void)
+{
+	obs_frontend_remove_event_callback(on_frontend_event, nullptr);
+	obs_frontend_remove_save_callback(on_save_load, nullptr);
+}
