@@ -391,6 +391,12 @@ void AuxBar::SetOn(bool on)
 	toggle->setChecked(on);
 }
 
+void AuxBar::SetThumbRefresh(AuxThumbRefresh m)
+{
+	if (thumbnail)
+		thumbnail->SetRefreshMode(m);
+}
+
 void AuxBar::Shutdown(bool immediate)
 {
 	if (out) {
@@ -436,6 +442,20 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 		Tr("AuxOutputs.Dock.AutoStart"), this);
 	autoStartOnLaunch->setToolTip(Tr("AuxOutputs.Dock.AutoStart.Tooltip"));
 	lay->addWidget(autoStartOnLaunch);
+
+	auto *thumbRow = new QHBoxLayout;
+	thumbRow->addWidget(new QLabel(Tr("AuxOutputs.Dock.Thumbs"), this));
+	thumbRefreshCombo = new QComboBox(this);
+	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Static"), int(AuxThumbRefresh::Static));
+	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Hz1"), int(AuxThumbRefresh::Hz1));
+	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Hz5"), int(AuxThumbRefresh::Hz5));
+	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Realtime"), int(AuxThumbRefresh::Realtime));
+	thumbRefreshCombo->setCurrentIndex(thumbRefreshCombo->findData(int(thumbRefresh)));
+	thumbRefreshCombo->setToolTip(Tr("AuxOutputs.Thumbs.Tooltip"));
+	thumbRow->addWidget(thumbRefreshCombo, 1);
+	lay->addLayout(thumbRow);
+	connect(thumbRefreshCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+		&AuxDock::OnThumbRefreshChanged);
 
 	barsLayout = new QVBoxLayout;
 	lay->addLayout(barsLayout);
@@ -493,6 +513,15 @@ void AuxDock::ScheduleRefresh()
 void AuxDock::ScheduleRebuild()
 {
 	rebuildTimer.start();
+}
+
+void AuxDock::OnThumbRefreshChanged(int idx)
+{
+	if (idx < 0)
+		return;
+	thumbRefresh = AuxThumbRefresh(thumbRefreshCombo->itemData(idx).toInt());
+	for (AuxBar *b : bars)
+		b->SetThumbRefresh(thumbRefresh);
 }
 
 void AuxDock::OnScreenAdded(QScreen *s)
@@ -586,6 +615,7 @@ void AuxDock::RebuildBars()
 		auto *bar = new AuxBar(s, key, ++number, this);
 		barsLayout->addWidget(bar);
 		bars.push_back(bar);
+		bar->SetThumbRefresh(thumbRefresh);
 		bar->SetCustomName(names.value(key));
 		bar->AssignByName(assignments.value(key));
 		bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(key, int(AuxScaleMode::Fit))));
@@ -623,6 +653,7 @@ void AuxDock::Save(obs_data_t *data)
 	obs_data_array_release(arr);
 	obs_data_set_bool(data, "aux_include_main", includeMain->isChecked());
 	obs_data_set_bool(data, "aux_auto_start", autoStartOnLaunch->isChecked());
+	obs_data_set_int(data, "aux_thumb_refresh", int(thumbRefresh));
 }
 
 void AuxDock::Load(obs_data_t *data)
@@ -637,6 +668,17 @@ void AuxDock::Load(obs_data_t *data)
 	{
 		QSignalBlocker b(autoStartOnLaunch);
 		autoStartOnLaunch->setChecked(autoStart);
+	}
+
+	{
+		int v = obs_data_has_user_value(data, "aux_thumb_refresh")
+			? (int)obs_data_get_int(data, "aux_thumb_refresh")
+			: int(AuxThumbRefresh::Hz1);
+		if (v < 0 || v > int(AuxThumbRefresh::Realtime))
+			v = int(AuxThumbRefresh::Hz1);
+		QSignalBlocker b(thumbRefreshCombo);
+		thumbRefresh = AuxThumbRefresh(v);
+		thumbRefreshCombo->setCurrentIndex(thumbRefreshCombo->findData(v));
 	}
 
 	obs_data_array_t *arr = obs_data_get_array(data, "aux_outputs");

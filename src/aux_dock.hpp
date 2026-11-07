@@ -42,6 +42,7 @@ public:
 	void AssignByName(const QString &name);
 	void RefreshSources();
 	void SetOn(bool on);
+	void SetThumbRefresh(AuxThumbRefresh m);
 	void Shutdown(bool immediate = true);
 	void ApplyToOutput();
 	bool IsProgramOrPreview() const;
@@ -99,6 +100,7 @@ public slots:
 	void ScheduleRebuild();
 
 private slots:
+	void OnThumbRefreshChanged(int idx);
 	void OnScreenAdded(QScreen *s);
 	void OnScreenRemoved(QScreen *s);
 
@@ -116,6 +118,8 @@ private:
 	QMap<QString, QString> names;       // chiave monitor -> nome personalizzato dell'uscita
 	QMap<QString, int> scaleModes;      // chiave monitor -> modalità scala (0=Fit, 1=Fill, 2=Stretch, 3=Center)
 	QSet<QString> onKeys;               // monitor che l'utente voleva accesi
+	QComboBox *thumbRefreshCombo = nullptr;
+	AuxThumbRefresh thumbRefresh = AuxThumbRefresh::Hz1; // predefinito: 1 Hz
 	bool firstLoad = true;              // primo caricamento all'avvio di OBS
 	QTimer rebuildTimer;
 	QTimer refreshTimer;

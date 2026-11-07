@@ -247,6 +247,27 @@ AuxThumbnail::AuxThumbnail(QWidget *parent) : QWidget(parent)
 	setAttribute(Qt::WA_OpaquePaintEvent);
 	setAttribute(Qt::WA_StaticContents);
 	setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+
+	connect(&periodicTimer, &QTimer::timeout, this, &AuxThumbnail::Pulse);
+
+	// Dopo un impulso il display resta acceso finché non ha disegnato almeno un
+	// frame, poi viene spento: l'ultima immagine presentata resta visibile.
+	settleTimer.setInterval(40);
+	connect(&settleTimer, &QTimer::timeout, this, [this]() {
+		if (!display) {
+			settleTimer.stop();
+			return;
+		}
+		if (drawn.load() || ++settleTries > 25) {
+			settleTimer.stop();
+			if (refresh != AuxThumbRefresh::Realtime)
+				obs_display_set_enabled(display, false);
+		}
+	});
+
+	lateTimer.setSingleShot(true);
+	lateTimer.setInterval(1200);
+	connect(&lateTimer, &QTimer::timeout, this, [this]() { Pulse(); });
 }
 
 AuxThumbnail::~AuxThumbnail()
@@ -261,6 +282,7 @@ void AuxThumbnail::DrawCallback(void *data, uint32_t cx, uint32_t cy)
 	std::lock_guard<std::mutex> lock(self->mtx);
 	if (self->source)
 		AuxRenderSource(self->source, self->scaleMode, cx, cy);
+	self->drawn.store(true);
 }
 
 void AuxThumbnail::CreateDisplay()
@@ -281,12 +303,17 @@ void AuxThumbnail::CreateDisplay()
 #error "Linux: da implementare (X11/Wayland)"
 #endif
 	display = obs_display_create(&info, 0xFF181818);
-	if (display)
+	if (display) {
 		obs_display_add_draw_callback(display, DrawCallback, this);
+		ApplyRefreshMode();
+	}
 }
 
 void AuxThumbnail::DestroyDisplay()
 {
+	periodicTimer.stop();
+	settleTimer.stop();
+	lateTimer.stop();
 	if (!display)
 		return;
 	obs_display_remove_draw_callback(display, DrawCallback, this);
@@ -311,6 +338,7 @@ void AuxThumbnail::resizeEvent(QResizeEvent *)
 		obs_display_resize(display,
 				   (uint32_t)std::max((int)std::round(width() * dpr), 1),
 				   (uint32_t)std::max((int)std::round(height() * dpr), 1));
+		RequestRefresh(); // il ridimensionamento svuota l'immagine
 	}
 }
 
@@ -330,10 +358,64 @@ void AuxThumbnail::SetSource(obs_source_t *src)
 		obs_source_dec_showing(old);
 		obs_source_release(old);
 	}
+	RequestRefresh();
 }
 
 void AuxThumbnail::SetScaleMode(AuxScaleMode mode)
 {
-	std::lock_guard<std::mutex> lock(mtx);
-	scaleMode = mode;
+	{
+		std::lock_guard<std::mutex> lock(mtx);
+		scaleMode = mode;
+	}
+	RequestRefresh();
+}
+
+void AuxThumbnail::SetRefreshMode(AuxThumbRefresh mode)
+{
+	refresh = mode;
+	ApplyRefreshMode();
+}
+
+void AuxThumbnail::ApplyRefreshMode()
+{
+	periodicTimer.stop();
+	settleTimer.stop();
+	lateTimer.stop();
+	if (!display)
+		return;
+	switch (refresh) {
+	case AuxThumbRefresh::Realtime:
+		obs_display_set_enabled(display, true);
+		break;
+	case AuxThumbRefresh::Static:
+		RequestRefresh();
+		break;
+	case AuxThumbRefresh::Hz1:
+		periodicTimer.start(1000);
+		RequestRefresh();
+		break;
+	case AuxThumbRefresh::Hz5:
+		periodicTimer.start(200);
+		RequestRefresh();
+		break;
+	}
+}
+
+// Accende il display per il tempo di un frame, poi lo spegne (vedi settleTimer).
+void AuxThumbnail::Pulse()
+{
+	if (!display || refresh == AuxThumbRefresh::Realtime)
+		return;
+	drawn.store(false);
+	settleTries = 0;
+	obs_display_set_enabled(display, true);
+	settleTimer.start();
+}
+
+void AuxThumbnail::RequestRefresh()
+{
+	if (!display || refresh == AuxThumbRefresh::Realtime)
+		return;
+	Pulse();
+	lateTimer.start(); // secondo impulso: cattura anche la fine di una transizione
 }
