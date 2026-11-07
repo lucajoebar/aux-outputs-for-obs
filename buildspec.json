@@ -38,7 +38,7 @@
     },
     "name": "obs-aux-outputs",
     "displayName": "Aux Outputs",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "author": "Luca",
     "website": "https://example.com",
     "email": "me@example.com"
