@@ -19,7 +19,7 @@ Il pannello **Aux Outputs** contiene una barra per ogni monitor realmente colleg
 - Il numero di barre **segue i monitor in tempo reale**: se colleghi o scolleghi un proiettore, il pannello si aggiorna da solo dopo circa mezzo secondo.
 
 ### Cosa contiene ogni barra
-- **Thumbnail live** a sinistra, con le proporzioni reali del monitor. Il bordo è grigio quando l'uscita è spenta e **rosso quando è in onda**. Il thumbnail mostra sempre la sorgente scelta, anche a uscita spenta, così puoi controllarla prima di mandarla.
+- **Thumbnail** a sinistra, con le proporzioni reali del monitor. Il bordo è grigio quando l'uscita è spenta e **rosso quando è in onda**. Il thumbnail mostra sempre la sorgente scelta, anche a uscita spenta, così puoi controllarla prima di mandarla. La frequenza con cui si aggiorna dipende dal selettore *Anteprime* del pannello (vedi sotto).
 - **Titolo**: nome dell'uscita, nome e risoluzione del monitor (per esempio `AUX 2 · DELL U2723QE (3840×2160)`).
 - **Menu della sorgente**, con queste voci:
   - *Nero*
@@ -35,6 +35,16 @@ Il pannello **Aux Outputs** contiene una barra per ogni monitor realmente colleg
 - **Interruttore OFF / ON AIR**: apre o chiude l'uscita sul monitor.
 
 Cambiare sorgente o modalità di scala si applica **subito**, anche con l'uscita in onda.
+
+### Frequenza di aggiornamento dei thumbnail
+Un unico selettore in cima al pannello, **Anteprime**, decide ogni quanto vengono ridisegnati tutti i thumbnail:
+
+- *Statiche*: si aggiornano solo quando cambia qualcosa (sorgente, modalità di scala, ridimensionamento). Costo minimo.
+- *1 Hz*: una volta al secondo (**predefinito**). Basta per verificare di aver scelto la cosa giusta.
+- *5 Hz*: cinque volte al secondo.
+- *Tempo reale*: a ogni frame di OBS. È l'opzione più pesante per la GPU, con un render extra della scena per ogni thumbnail a ogni frame.
+
+Il bordo rosso/grigio si aggiorna sempre subito, qualunque sia la frequenza. L'impostazione è salvata nella scene collection e riguarda solo i thumbnail: le finestre di uscita sui monitor girano sempre in tempo reale.
 
 ### L'uscita sul monitor
 Quando un aux è ON AIR, il plugin apre una finestra senza bordi che copre esattamente quel monitor, con il cursore nascosto e sfondo nero. La finestra è indipendente da Program e Preview: puoi mostrare su un proiettore una fonte che non è in onda.
@@ -89,13 +99,13 @@ Riavvia OBS e apri il pannello da **Visualizza > Pannelli > Aux Outputs** (in in
 ## Limiti noti
 - **Linux non è supportato** (per ora).
 - **Solo video:** il plugin non gestisce l'audio.
-- **Carico sulla scheda video:** ogni thumbnail e ogni uscita ridisegnano la scena, quindi con molte uscite e un canvas grande il carico sulla GPU cresce.
+- **Carico sulla scheda video:** ogni uscita ridisegna la scena in tempo reale, e lo stesso fanno i thumbnail in modalità *Tempo reale*. Con molte uscite e un canvas grande il carico sulla GPU cresce; abbassare la frequenza dei thumbnail lo riduce.
 - **Fonti sempre attive:** una fonte assegnata a una barra resta attiva anche con l'uscita spenta, perché il thumbnail la mostra.
 - **Nessun Take o transizione per aux:** il cambio di sorgente è un taglio netto.
 - **Installer non firmati**, come descritto sopra.
 
 ## Idee per il futuro
-Preview e Take per ogni aux, transizioni per aux, tasti rapidi (nero, freeze, copia Program), controllo da hotkey o WebSocket (Stream Deck, Companion), thumbnail a frequenza ridotta.
+Preview e Take per ogni aux, transizioni per aux, tasti rapidi (nero, freeze, copia Program), controllo da hotkey o WebSocket (Stream Deck, Companion).
 
 ---
 

@@ -19,7 +19,7 @@ The **Aux Outputs** dock contains one bar for every monitor that is actually con
 - The number of bars **follows your monitors in real time**: if you plug in or unplug a projector, the dock updates by itself after about half a second.
 
 ### What each bar contains
-- **Live thumbnail** on the left, with the monitor's real aspect ratio. Its border is grey when the output is off and **red when it is on air**. The thumbnail always shows the selected source, even when the output is off, so you can check it before sending it out.
+- **Thumbnail** on the left, with the monitor's real aspect ratio. Its border is grey when the output is off and **red when it is on air**. The thumbnail always shows the selected source, even when the output is off, so you can check it before sending it out. How often it is redrawn is set by the dock's *Thumbnails* selector (see below).
 - **Title**: the output's name plus the monitor's name and resolution (for example `AUX 2 · DELL U2723QE (3840×2160)`).
 - **Source menu**, with these entries:
   - *Black*
@@ -35,6 +35,16 @@ The **Aux Outputs** dock contains one bar for every monitor that is actually con
 - **OFF / ON AIR switch**: opens or closes the output on the monitor.
 
 Changing the source or the scale mode takes effect **immediately**, even while the output is on air.
+
+### Thumbnail refresh rate
+A single selector at the top of the dock, **Thumbnails**, sets how often all the thumbnails are redrawn:
+
+- *Static*: redrawn only when something changes (source, scale mode, resizing). Lowest cost.
+- *1 Hz*: once per second (**default**). Enough to confirm you selected the right thing.
+- *5 Hz*: five times per second.
+- *Real-time*: every OBS frame. The most GPU-hungry option, with one extra scene render per thumbnail per frame.
+
+The red/grey border always updates instantly, whatever the rate. The setting is saved in the scene collection. It only affects the thumbnails: the output windows on the monitors always run in real time.
 
 ### The output window
 When an aux is ON AIR, the plugin opens a borderless window that covers exactly that monitor, with the cursor hidden and a black background. The window is independent of Program and Preview: you can show a source on a projector that is not on air.
@@ -89,13 +99,13 @@ Restart OBS and open the dock from **View > Docks > Aux Outputs**.
 ## Known limitations
 - **Linux is not supported** (for now).
 - **Video only:** the plugin does not handle audio.
-- **GPU load:** every thumbnail and every output redraws the scene, so with many outputs and a large canvas the GPU load grows.
+- **GPU load:** every output redraws the scene in real time, and so do the thumbnails in *Real-time* mode. With many outputs and a large canvas the GPU load grows; use a lower thumbnail rate to reduce it.
 - **Sources stay active:** a source assigned to a bar stays active even when its output is off, because the thumbnail displays it.
 - **No per-aux Take or transitions:** changing the source is a hard cut.
 - **Unsigned installers**, as described above.
 
 ## Ideas for the future
-Preview and Take for each aux, per-aux transitions, quick buttons (black, freeze, copy Program), control via hotkeys or WebSocket (Stream Deck, Companion), and reduced-rate thumbnails.
+Preview and Take for each aux, per-aux transitions, quick buttons (black, freeze, copy Program), and control via hotkeys or WebSocket (Stream Deck, Companion).
 
 ---
 
