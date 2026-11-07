@@ -2,6 +2,15 @@ name: Build installer
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Pubblica una pre-release (beta) con gli installer"
+        type: boolean
+        default: false
+      notes:
+        description: "Note di rilascio (facoltative)"
+        type: string
+        default: ""
   push:
     branches: [main, master]
     tags: ['v*']
@@ -86,7 +95,7 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
     needs: [windows, macos]
     runs-on: ubuntu-latest
     permissions:
@@ -94,27 +103,39 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Controlla che il tag corrisponda alla versione
+      - name: Determina il tag dalla versione
+        id: tag
         run: |
           VER=$(jq -r .version buildspec.json)
-          if [ "${GITHUB_REF_NAME#v}" != "$VER" ]; then
-            echo "Il tag $GITHUB_REF_NAME non corrisponde alla versione $VER in buildspec.json"
-            exit 1
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$GITHUB_REF_NAME"
+            if [ "${TAG#v}" != "$VER" ]; then
+              echo "Il tag $TAG non corrisponde alla versione $VER in buildspec.json"
+              exit 1
+            fi
+          else
+            TAG="v$VER"
           fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v7
         with:
           path: dist
 
-      - name: Allega gli installer alla release
+      - name: Pubblica la pre-release con gli installer
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          VER: ${{ steps.tag.outputs.version }}
+          NOTES: ${{ inputs.notes }}
         run: |
           FILES=$(ls dist/windows-installer/*.exe dist/macos-installer/*.pkg)
           echo "$FILES"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" $FILES --clobber
+          DEFAULT_NOTES="Beta $VER. Gli installer non sono firmati: su Windows usa 'Maggiori informazioni' e poi 'Esegui comunque', su macOS tasto destro sul .pkg e 'Apri'. Vedi il README."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber
           else
-            gh release create "$GITHUB_REF_NAME" $FILES --title "$GITHUB_REF_NAME" --generate-notes --prerelease
+            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --title "$TAG" --prerelease --notes "${NOTES:-$DEFAULT_NOTES}"
           fi
