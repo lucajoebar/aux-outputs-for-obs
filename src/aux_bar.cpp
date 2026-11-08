@@ -1,5 +1,6 @@
 #include "aux_bar.hpp"
 #include "aux_common.hpp"
+#include "aux_pattern.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -20,8 +21,7 @@
 #include <algorithm>
 #include <cmath>
 
-AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
-	: QFrame(parent), key(k), screen(s)
+AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent) : QFrame(parent), key(k), screen(s)
 {
 	setFrameShape(QFrame::StyledPanel);
 
@@ -73,24 +73,39 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 	scaleCombo->addItem(Tr("AuxOutputs.Scale.Center"), int(AuxScaleMode::Center));
 	scaleCombo->setToolTip(Tr("AuxOutputs.Scale.Tooltip"));
 
+	idButton = new QPushButton(Tr("AuxOutputs.Bar.Identify"), this);
+	idButton->setCheckable(true);
+	idButton->setMinimumSize(40, 34);
+	idButton->setToolTip(Tr("AuxOutputs.Bar.Identify.Tooltip"));
+	idButton->setStyleSheet(
+		QStringLiteral("QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
+
+	lockButton = new QPushButton(QString::fromUtf8("\xF0\x9F\x94\x92"), this); // lucchetto
+	lockButton->setCheckable(true);
+	lockButton->setMinimumSize(40, 34);
+	lockButton->setToolTip(Tr("AuxOutputs.Bar.Lock.Tooltip"));
+	lockButton->setStyleSheet(QStringLiteral("QPushButton:checked { background:#2c3e50; color:white; }"));
+
 	toggle = new QPushButton(Tr("AuxOutputs.Bar.Off"), this);
 	toggle->setCheckable(true);
 	toggle->setMinimumSize(85, 34);
-	toggle->setStyleSheet(QStringLiteral(
-		"QPushButton:checked { background:#c0392b; color:white; font-weight:bold; }"));
+	toggle->setStyleSheet(
+		QStringLiteral("QPushButton:checked { background:#c0392b; color:white; font-weight:bold; }"));
 
 	row->addWidget(combo, 1);
 	row->addWidget(scaleCombo);
+	row->addWidget(idButton);
+	row->addWidget(lockButton);
 	row->addWidget(toggle);
 	rightLay->addLayout(row);
 
 	mainRow->addLayout(rightLay, 1);
 
-	connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-		this, &AuxBar::OnComboChanged);
-	connect(scaleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-		this, &AuxBar::OnScaleChanged);
+	connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AuxBar::OnComboChanged);
+	connect(scaleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AuxBar::OnScaleChanged);
 	connect(toggle, &QPushButton::toggled, this, &AuxBar::OnToggled);
+	connect(idButton, &QPushButton::toggled, this, &AuxBar::OnIdToggled);
+	connect(lockButton, &QPushButton::toggled, this, &AuxBar::OnLockToggled);
 }
 
 void AuxBar::UpdateTitle()
@@ -141,6 +156,7 @@ void AuxBar::SetNumber(int n)
 		return;
 	num = n;
 	UpdateTitle();
+	RebuildPattern();
 	emit changed();
 }
 
@@ -153,6 +169,7 @@ void AuxBar::ScreenChanged()
 	if (screenInfo != before) {
 		ApplyThumbSize();
 		UpdateTitle();
+		RebuildPattern();
 		emit changed();
 	}
 	// Se l'uscita è in onda e il monitor ha cambiato risoluzione o posizione, la riposiziona
@@ -166,6 +183,7 @@ void AuxBar::SetCustomName(const QString &n)
 {
 	customName = n.trimmed();
 	UpdateTitle();
+	RebuildPattern();
 	emit changed();
 }
 
@@ -173,10 +191,8 @@ void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
 {
 	QString standard = Tr("AuxOutputs.Bar.DefaultName").arg(num);
 	bool ok = false;
-	QString text = QInputDialog::getText(
-		this, Tr("AuxOutputs.Bar.RenameTitle"),
-		Tr("AuxOutputs.Bar.RenamePrompt"), QLineEdit::Normal,
-		customName.isEmpty() ? standard : customName, &ok);
+	QString text = QInputDialog::getText(this, Tr("AuxOutputs.Bar.RenameTitle"), Tr("AuxOutputs.Bar.RenamePrompt"),
+					     QLineEdit::Normal, customName.isEmpty() ? standard : customName, &ok);
 	if (ok)
 		SetCustomName(text.trimmed() == standard ? QString() : text);
 	QFrame::mouseDoubleClickEvent(e);
@@ -360,34 +376,158 @@ void AuxBar::OnToggled(bool on)
 {
 	if (on) {
 		if (!screen) {
-			QSignalBlocker b(toggle);
-			toggle->setChecked(false);
+			UpdateLook();
 			return;
 		}
 		wantOn = true;
-		if (out)
-			return;
-		out = new AuxOutput();
-		out->SetScaleMode(scaleMode);
-		connect(out, &AuxOutput::dismissed, this,
-			[this]() {
-			wantOn = false;
-			Shutdown(false);
-		});
-		ApplyToOutput();
-		out->ShowOnScreen(screen);
-		shownGeometry = screen->geometry();
-		toggle->setText(Tr("AuxOutputs.Bar.OnAir"));
-		if (thumbFrame) {
-			thumbFrame->setStyleSheet(QStringLiteral(
-				"QFrame#thumbFrame { border: 2px solid #e74c3c; border-radius: 4px; background: #111111; }"));
-			thumbFrame->setToolTip(Tr("AuxOutputs.Bar.Thumb.Live"));
-		}
+		openedForIdentify = false; // da qui la finestra resta aperta anche dopo il test
+		OpenOutput();
 	} else {
 		wantOn = false;
-		Shutdown(true);
+		StopIdentify(); // spegnere chiude anche la schermata di test
+		CloseOutput(true);
 	}
+	UpdateLook();
 	emit changed();
+}
+
+void AuxBar::OpenOutput()
+{
+	if (out || !screen)
+		return;
+	out = new AuxOutput();
+	out->SetScaleMode(scaleMode);
+	connect(out, &AuxOutput::dismissed, this, [this]() {
+		// Esc o chiusura della finestra: uscita spenta di proposito
+		wantOn = false;
+		Shutdown(false);
+	});
+	ApplyToOutput();
+	out->SetPattern(identify ? patternTex : nullptr);
+	out->ShowOnScreen(screen);
+	shownGeometry = screen->geometry();
+}
+
+void AuxBar::CloseOutput(bool immediate)
+{
+	if (!out)
+		return;
+	AuxOutput *o = out;
+	out = nullptr;
+	o->disconnect(this);
+	o->SetPattern(nullptr);
+	o->SetSource(nullptr);
+	o->hide();
+	if (immediate)
+		delete o;
+	else
+		o->deleteLater(); // chiamato dentro un evento della finestra
+}
+
+void AuxBar::UpdateLook()
+{
+	{
+		QSignalBlocker b1(toggle), b2(idButton), b3(lockButton);
+		toggle->setChecked(IsOn());
+		toggle->setText(Tr(IsOn() ? "AuxOutputs.Bar.OnAir" : "AuxOutputs.Bar.Off"));
+		idButton->setChecked(identify);
+		lockButton->setChecked(locked);
+	}
+	combo->setEnabled(!locked);
+	scaleCombo->setEnabled(!locked);
+	toggle->setEnabled(!locked);
+	idButton->setEnabled(!locked);
+
+	const char *color = identify ? "#f1c40f" : (IsOn() ? "#e74c3c" : "#444444");
+	thumbFrame->setStyleSheet(
+		QStringLiteral("QFrame#thumbFrame { border: 2px solid %1; border-radius: 4px; background: #111111; }")
+			.arg(QString::fromLatin1(color)));
+	thumbFrame->setToolTip(Tr(identify ? "AuxOutputs.Bar.Thumb.Identify"
+					   : (IsOn() ? "AuxOutputs.Bar.Thumb.Live" : "AuxOutputs.Bar.Thumb.Standby")));
+}
+
+void AuxBar::RebuildPattern()
+{
+	if (!identify)
+		return;
+	QSize px(1920, 1080);
+	QString info;
+	if (screen) {
+		qreal dpr = screen->devicePixelRatio();
+		px = QSize(int(screen->size().width() * dpr), int(screen->size().height() * dpr));
+		info = QStringLiteral("%1 \u00b7 %2\u00d7%3").arg(screen->name()).arg(px.width()).arg(px.height());
+	}
+	QImage img = AuxMakeTestPattern(px, Tr("AuxOutputs.Bar.DefaultName").arg(num), customName, info);
+	gs_texture_t *fresh = AuxCreateTexture(img);
+	gs_texture_t *old = patternTex;
+	patternTex = fresh;
+	if (out)
+		out->SetPattern(patternTex);
+	if (thumbnail)
+		thumbnail->SetPattern(patternTex);
+	AuxDestroyTexture(old); // nessuno la usa più: i puntatori sono già stati sostituiti
+}
+
+void AuxBar::StopIdentify()
+{
+	identify = false;
+	openedForIdentify = false;
+	if (out)
+		out->SetPattern(nullptr);
+	if (thumbnail)
+		thumbnail->SetPattern(nullptr);
+	AuxDestroyTexture(patternTex);
+	patternTex = nullptr;
+}
+
+void AuxBar::SetIdentify(bool on)
+{
+	if (on == identify) {
+		UpdateLook();
+		return;
+	}
+	if (on) {
+		if (locked || !screen) {
+			UpdateLook();
+			return;
+		}
+		identify = true;
+		RebuildPattern();
+		if (!out) {
+			openedForIdentify = true; // uscita spenta: si apre solo per il test
+			OpenOutput();
+		}
+	} else {
+		bool closeAfter = openedForIdentify && !wantOn;
+		StopIdentify();
+		if (closeAfter)
+			CloseOutput(true);
+	}
+	UpdateLook();
+	emit changed();
+}
+
+void AuxBar::OnIdToggled(bool on)
+{
+	SetIdentify(on);
+}
+
+void AuxBar::SetLocked(bool on)
+{
+	if (on == locked) {
+		UpdateLook();
+		return;
+	}
+	locked = on;
+	if (locked && identify)
+		SetIdentify(false); // un'uscita bloccata non mostra il test per sbaglio
+	UpdateLook();
+	emit changed();
+}
+
+void AuxBar::OnLockToggled(bool on)
+{
+	SetLocked(on);
 }
 
 void AuxBar::SetOn(bool on)
@@ -403,25 +543,9 @@ void AuxBar::SetThumbRefresh(AuxThumbRefresh m)
 
 void AuxBar::Shutdown(bool immediate)
 {
-	if (out) {
-		AuxOutput *o = out;
-		out = nullptr;
-		o->disconnect(this);
-		o->SetSource(nullptr);
-		o->hide();
-		if (immediate)
-			delete o;
-		else
-			o->deleteLater(); // chiamato dentro un evento della finestra
-	}
-	QSignalBlocker b(toggle);
-	toggle->setChecked(false);
-	toggle->setText(Tr("AuxOutputs.Bar.Off"));
-	if (thumbFrame) {
-		thumbFrame->setStyleSheet(QStringLiteral(
-			"QFrame#thumbFrame { border: 2px solid #444444; border-radius: 4px; background: #111111; }"));
-		thumbFrame->setToolTip(Tr("AuxOutputs.Bar.Thumb.Standby"));
-	}
+	StopIdentify();
+	CloseOutput(immediate);
+	UpdateLook();
 	if (!destroying)
 		emit changed();
 }
@@ -441,9 +565,7 @@ QString AuxBar::Resolution() const
 	if (!screen)
 		return QString();
 	qreal dpr = screen->devicePixelRatio();
-	return QStringLiteral("%1x%2")
-		.arg(int(screen->size().width() * dpr))
-		.arg(int(screen->size().height() * dpr));
+	return QStringLiteral("%1x%2").arg(int(screen->size().width() * dpr)).arg(int(screen->size().height() * dpr));
 }
 
 // Seleziona la sorgente come se l'utente la scegliesse dal menu.
@@ -455,4 +577,3 @@ bool AuxBar::SelectSource(const QString &data)
 	combo->setCurrentIndex(idx);
 	return true;
 }
-

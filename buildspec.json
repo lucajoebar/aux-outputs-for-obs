@@ -33,13 +33,13 @@
     },
     "platformConfig": {
         "macos": {
-            "bundleId": "com.example.obs-aux-outputs"
+            "bundleId": "io.github.lucajoebar.aux-outputs-for-obs"
         }
     },
-    "name": "obs-aux-outputs",
-    "displayName": "Aux Outputs",
-    "version": "0.7.0",
+    "name": "aux-outputs-for-obs",
+    "displayName": "Aux Outputs for OBS",
+    "version": "0.8.0",
     "author": "Luca",
-    "website": "https://example.com",
-    "email": "me@example.com"
+    "website": "https://github.com/lucajoebar/aux-outputs-for-obs",
+    "email": ""
 }

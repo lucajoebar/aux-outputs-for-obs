@@ -1,0 +1,16 @@
+#!/bin/sh
+# Eseguito dal pacchetto prima dell'installazione.
+# Fino alla 0.7 il plugin si chiamava "obs-aux-outputs": se la vecchia copia restasse,
+# OBS caricherebbe due volte il plugin. La togliamo sia dalla cartella di sistema sia
+# da quella dell'utente collegato (dove la mette chi installa a mano).
+OLD="obs-aux-outputs.plugin"
+rm -rf "/Library/Application Support/obs-studio/plugins/$OLD"
+
+CONSOLE_USER=$(stat -f%Su /dev/console 2>/dev/null)
+if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ]; then
+	USER_HOME=$(dscl . -read "/Users/$CONSOLE_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+	if [ -n "$USER_HOME" ] && [ -d "$USER_HOME/Library/Application Support/obs-studio/plugins/$OLD" ]; then
+		rm -rf "$USER_HOME/Library/Application Support/obs-studio/plugins/$OLD"
+	fi
+fi
+exit 0

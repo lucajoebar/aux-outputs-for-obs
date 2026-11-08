@@ -72,16 +72,38 @@ template<typename F> void Handle(obs_data_t *resp, F f)
 
 // ---- Richieste ----
 
-// Versione dell'API remota: va aumentata quando cambiano nomi o forma di richieste ed eventi,
-// così il modulo Companion può riconoscere un plugin non compatibile.
+// Versione dell'API remota: va aumentata solo quando cambiano nomi o forma di richieste ed eventi
+// già esistenti (modifica incompatibile). Le aggiunte compatibili si annunciano in kFeatures.
 constexpr int kApiVersion = 1;
 
-// {} -> {"pluginVersion":"0.7.0","apiVersion":1}. Non tocca l'interfaccia: risponde sempre subito.
+// Funzioni disponibili: il modulo Companion attiva solo le azioni che il plugin supporta,
+// così plugin e modulo non devono essere aggiornati per forza insieme.
+const char *const kFeatures[] = {"outputs",  "sources", "onair",     "scale",  "alloff",
+				 "identify", "lock",    "snapshots", "hotkeys"};
+
+// {} -> {"pluginVersion":"0.8.0","apiVersion":1,"features":[...]}. Non tocca l'interfaccia.
 void HandleGetInfo(obs_data_t *, obs_data_t *resp, void *)
 {
 	obs_data_set_bool(resp, "success", true);
 	obs_data_set_string(resp, "pluginVersion", PLUGIN_VERSION);
 	obs_data_set_int(resp, "apiVersion", kApiVersion);
+	obs_data_array_t *arr = obs_data_array_create();
+	for (const char *f : kFeatures) {
+		obs_data_t *item = obs_data_create();
+		obs_data_set_string(item, "name", f);
+		obs_data_array_push_back(arr, item);
+		obs_data_release(item);
+	}
+	obs_data_set_array(resp, "features", arr);
+	obs_data_array_release(arr);
+}
+
+// Legge "on"/"locked" come booleano; se manca, la richiesta inverte lo stato (2)
+int ModeOf(obs_data_t *req, const char *key)
+{
+	if (!obs_data_has_user_value(req, key))
+		return 2;
+	return obs_data_get_bool(req, key) ? 1 : 0;
 }
 
 void HandleGetState(obs_data_t *, obs_data_t *resp, void *)
@@ -140,6 +162,57 @@ void HandleAllOff(obs_data_t *, obs_data_t *resp, void *)
 	});
 }
 
+// {"aux":1, "on":true|false}  (senza "on" inverte lo stato)
+void HandleSetIdentify(obs_data_t *req, obs_data_t *resp, void *)
+{
+	int aux = IntLoose(req, "aux");
+	QString screen = Str(req, "screen");
+	int mode = ModeOf(req, "on");
+	Handle(resp, [&]() { return g_dock->ApiSetIdentify(aux, screen, mode); });
+}
+
+// {"aux":1, "locked":true|false}  (senza "locked" inverte lo stato)
+void HandleSetLock(obs_data_t *req, obs_data_t *resp, void *)
+{
+	int aux = IntLoose(req, "aux");
+	QString screen = Str(req, "screen");
+	int mode = ModeOf(req, "locked");
+	Handle(resp, [&]() { return g_dock->ApiSetLock(aux, screen, mode); });
+}
+
+// {"name":"Apertura"} : salva lo stato attuale (sostituisce uno snapshot con lo stesso nome)
+void HandleSaveSnapshot(obs_data_t *req, obs_data_t *resp, void *)
+{
+	QString name = Str(req, "name");
+	Handle(resp, [&]() { return g_dock->SaveSnapshot(name); });
+}
+
+// {"name":"Apertura"} oppure {"index":1}
+void HandleRecallSnapshot(obs_data_t *req, obs_data_t *resp, void *)
+{
+	QString name = Str(req, "name");
+	int index = IntLoose(req, "index");
+	if (name.isEmpty() && index <= 0) {
+		Fail(resp, "Missing 'name' or 'index'");
+		return;
+	}
+	Handle(resp, [&]() { return name.isEmpty() ? g_dock->RecallSnapshotAt(index) : g_dock->RecallSnapshot(name); });
+}
+
+// {"name":"Apertura"}
+void HandleDeleteSnapshot(obs_data_t *req, obs_data_t *resp, void *)
+{
+	QString name = Str(req, "name");
+	Handle(resp, [&]() { return g_dock->DeleteSnapshot(name); });
+}
+
+void HandleRenameSnapshot(obs_data_t *req, obs_data_t *resp, void *)
+{
+	QString name = Str(req, "name");
+	QString newName = Str(req, "newName");
+	Handle(resp, [&]() { return g_dock->RenameSnapshot(name, newName); });
+}
+
 void EmitState()
 {
 	if (!g_active.load() || !g_vendor || !g_dock)
@@ -162,7 +235,7 @@ void EmitState()
 void RegisterRequest(const char *name, obs_websocket_request_callback_function cb)
 {
 	if (!obs_websocket_vendor_register_request(g_vendor, name, cb, nullptr))
-		blog(LOG_WARNING, "[obs-aux-outputs] impossibile registrare la richiesta %s", name);
+		obs_log(LOG_WARNING, "impossibile registrare la richiesta %s", name);
 }
 
 } // namespace
@@ -174,7 +247,7 @@ void Register(AuxDock *dock)
 	g_dock = dock;
 	g_vendor = obs_websocket_register_vendor("obs-aux-outputs");
 	if (!g_vendor) {
-		blog(LOG_WARNING, "[obs-aux-outputs] obs-websocket non disponibile: controllo remoto (Companion) disattivato");
+		obs_log(LOG_WARNING, "obs-websocket non disponibile: controllo remoto (Companion) disattivato");
 		return;
 	}
 	g_active = true;
@@ -185,10 +258,16 @@ void Register(AuxDock *dock)
 	RegisterRequest("SetOnAir", HandleSetOnAir);
 	RegisterRequest("SetScaleMode", HandleSetScaleMode);
 	RegisterRequest("AllOff", HandleAllOff);
+	RegisterRequest("SetIdentify", HandleSetIdentify);
+	RegisterRequest("SetLock", HandleSetLock);
+	RegisterRequest("SaveSnapshot", HandleSaveSnapshot);
+	RegisterRequest("RecallSnapshot", HandleRecallSnapshot);
+	RegisterRequest("DeleteSnapshot", HandleDeleteSnapshot);
+	RegisterRequest("RenameSnapshot", HandleRenameSnapshot);
 
 	QObject::connect(dock, &AuxDock::StateChanged, dock, []() { EmitState(); });
-	blog(LOG_INFO, "[obs-aux-outputs] controllo remoto attivo (vendor obs-aux-outputs, API %d, plugin %s)", kApiVersion,
-	     PLUGIN_VERSION);
+	obs_log(LOG_INFO, "controllo remoto attivo (vendor obs-aux-outputs, API %d, plugin %s)", kApiVersion,
+		PLUGIN_VERSION);
 }
 
 void Deactivate()

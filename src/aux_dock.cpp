@@ -1,4 +1,5 @@
 #include "aux_dock.hpp"
+#include "plugin-support.h"
 #include "aux_common.hpp"
 
 #include <obs-frontend-api.h>
@@ -12,6 +13,8 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScreen>
@@ -24,22 +27,18 @@
 
 static void OnSourceSignal(void *p, calldata_t *)
 {
-	QMetaObject::invokeMethod(static_cast<AuxDock *>(p), "ScheduleRefresh",
-				  Qt::QueuedConnection);
+	QMetaObject::invokeMethod(static_cast<AuxDock *>(p), "ScheduleRefresh", Qt::QueuedConnection);
 }
 
-static const char *kSignals[] = {"source_create", "source_destroy",
-				 "source_remove", "source_rename"};
+static const char *kSignals[] = {"source_create", "source_destroy", "source_remove", "source_rename"};
 
 AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 {
 	auto *lay = new QVBoxLayout(this);
-	includeMain = new QCheckBox(
-		Tr("AuxOutputs.Dock.IncludeMain"), this);
+	includeMain = new QCheckBox(Tr("AuxOutputs.Dock.IncludeMain"), this);
 	lay->addWidget(includeMain);
 
-	autoStartOnLaunch = new QCheckBox(
-		Tr("AuxOutputs.Dock.AutoStart"), this);
+	autoStartOnLaunch = new QCheckBox(Tr("AuxOutputs.Dock.AutoStart"), this);
 	autoStartOnLaunch->setToolTip(Tr("AuxOutputs.Dock.AutoStart.Tooltip"));
 	lay->addWidget(autoStartOnLaunch);
 
@@ -54,15 +53,49 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	thumbRefreshCombo->setToolTip(Tr("AuxOutputs.Thumbs.Tooltip"));
 	thumbRow->addWidget(thumbRefreshCombo, 1);
 	lay->addLayout(thumbRow);
+
+	identifyAllButton = new QPushButton(Tr("AuxOutputs.Dock.IdentifyAll"), this);
+	identifyAllButton->setCheckable(true);
+	identifyAllButton->setToolTip(Tr("AuxOutputs.Dock.IdentifyAll.Tooltip"));
+	identifyAllButton->setStyleSheet(
+		QStringLiteral("QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
+	lay->addWidget(identifyAllButton);
+	connect(identifyAllButton, &QPushButton::clicked, this, [this]() { IdentifyAll(!AnyIdentifying()); });
+
+	auto *snapRow = new QHBoxLayout;
+	snapRow->addWidget(new QLabel(Tr("AuxOutputs.Dock.Snapshots"), this));
+	snapshotCombo = new QComboBox(this);
+	snapshotCombo->setToolTip(Tr("AuxOutputs.Dock.Snapshots.Tooltip"));
+	snapshotCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	snapshotRecallButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Recall"), this);
+	// QPushButton con menu: disegna la freccia accanto al testo (QToolButton la sovrappone)
+	snapshotMenuButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Manage"), this);
+	snapshotMenuButton->setToolTip(Tr("AuxOutputs.Dock.Snapshot.ManageTooltip"));
+	auto *snapMenu = new QMenu(snapshotMenuButton);
+	QAction *saveNew = snapMenu->addAction(Tr("AuxOutputs.Dock.Snapshot.SaveNew"));
+	snapshotUpdateAction = snapMenu->addAction(QString());
+	snapMenu->addSeparator();
+	snapshotRenameAction = snapMenu->addAction(QString());
+	snapshotDeleteAction = snapMenu->addAction(QString());
+	snapshotMenuButton->setMenu(snapMenu);
+	connect(snapMenu, &QMenu::aboutToShow, this, &AuxDock::UpdateSnapshotMenu);
+	connect(saveNew, &QAction::triggered, this, &AuxDock::OnSnapshotSaveClicked);
+	connect(snapshotUpdateAction, &QAction::triggered, this, &AuxDock::OnSnapshotUpdateClicked);
+	connect(snapshotRenameAction, &QAction::triggered, this, &AuxDock::OnSnapshotRenameClicked);
+	connect(snapshotDeleteAction, &QAction::triggered, this, &AuxDock::OnSnapshotDeleteClicked);
+	snapRow->addWidget(snapshotCombo, 1);
+	snapRow->addWidget(snapshotRecallButton);
+	snapRow->addWidget(snapshotMenuButton);
+	lay->addLayout(snapRow);
+	connect(snapshotRecallButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotRecallClicked);
+	UpdateSnapshotControls();
 	connect(thumbRefreshCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
 		&AuxDock::OnThumbRefreshChanged);
 
 	barsLayout = new QVBoxLayout;
 	lay->addLayout(barsLayout);
 
-	emptyLabel = new QLabel(
-		Tr("AuxOutputs.Dock.NoMonitors"),
-		this);
+	emptyLabel = new QLabel(Tr("AuxOutputs.Dock.NoMonitors"), this);
 	lay->addWidget(emptyLabel);
 	lay->addStretch(1);
 
@@ -74,17 +107,14 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	stateTimer.setSingleShot(true);
 	stateTimer.setInterval(80); // antirimbalzo degli eventi verso il controllo remoto
 	connect(&stateTimer, &QTimer::timeout, this, &AuxDock::StateChanged);
-	connect(&refreshTimer, &QTimer::timeout, this,
-		&AuxDock::RefreshSources);
+	connect(&stateTimer, &QTimer::timeout, this, &AuxDock::UpdateDockControls);
+	connect(&refreshTimer, &QTimer::timeout, this, &AuxDock::RefreshSources);
 
 	connect(includeMain, &QCheckBox::toggled, this, &AuxDock::RebuildBars);
-	connect(qGuiApp, &QGuiApplication::screenAdded, this,
-		&AuxDock::OnScreenAdded);
-	connect(qGuiApp, &QGuiApplication::screenRemoved, this,
-		&AuxDock::OnScreenRemoved);
+	connect(qGuiApp, &QGuiApplication::screenAdded, this, &AuxDock::OnScreenAdded);
+	connect(qGuiApp, &QGuiApplication::screenRemoved, this, &AuxDock::OnScreenRemoved);
 	for (QScreen *s : QGuiApplication::screens())
-		connect(s, &QScreen::geometryChanged, this,
-			&AuxDock::ScheduleRebuild);
+		connect(s, &QScreen::geometryChanged, this, &AuxDock::ScheduleRebuild);
 
 	if (signal_handler_t *sh = obs_get_signal_handler())
 		for (const char *name : kSignals)
@@ -181,6 +211,10 @@ void AuxDock::SyncFromBars()
 		else
 			names[k] = b->CustomName();
 		scaleModes[k] = int(b->CurrentScaleMode());
+		if (b->IsLocked())
+			lockedKeys.insert(k);
+		else
+			lockedKeys.remove(k);
 	}
 }
 
@@ -255,6 +289,7 @@ void AuxDock::RebuildBars()
 			bar->SetCustomName(names.value(w.key));
 			bar->AssignByName(assignments.value(w.key));
 			bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(w.key, int(AuxScaleMode::Fit))));
+			bar->SetLocked(lockedKeys.contains(w.key));
 			bar->RefreshSources();
 			if (onKeys.contains(w.key))
 				bar->SetOn(true); // riaccende dopo riconnessione monitor o cambio collection
@@ -277,6 +312,7 @@ void AuxDock::Save(obs_data_t *data)
 	for (auto it = scaleModes.constBegin(); it != scaleModes.constEnd(); ++it)
 		keys.insert(it.key());
 	keys.unite(onKeys);
+	keys.unite(lockedKeys);
 
 	obs_data_array_t *arr = obs_data_array_create();
 	for (const QString &k : keys) {
@@ -286,6 +322,7 @@ void AuxDock::Save(obs_data_t *data)
 		obs_data_set_string(item, "name", names.value(k).toUtf8().constData());
 		obs_data_set_int(item, "scale_mode", scaleModes.value(k, int(AuxScaleMode::Fit)));
 		obs_data_set_bool(item, "on", onKeys.contains(k));
+		obs_data_set_bool(item, "locked", lockedKeys.contains(k));
 		obs_data_array_push_back(arr, item);
 		obs_data_release(item);
 	}
@@ -294,6 +331,29 @@ void AuxDock::Save(obs_data_t *data)
 	obs_data_set_bool(data, "aux_include_main", includeMain->isChecked());
 	obs_data_set_bool(data, "aux_auto_start", autoStartOnLaunch->isChecked());
 	obs_data_set_int(data, "aux_thumb_refresh", int(thumbRefresh));
+
+	obs_data_array_t *snaps = obs_data_array_create();
+	for (const Snapshot &s : snapshots) {
+		obs_data_t *sd = obs_data_create();
+		obs_data_set_string(sd, "name", s.name.toUtf8().constData());
+		obs_data_array_t *entries = obs_data_array_create();
+		for (auto it = s.entries.constBegin(); it != s.entries.constEnd(); ++it) {
+			obs_data_t *e = obs_data_create();
+			obs_data_set_string(e, "screen", it.key().toUtf8().constData());
+			obs_data_set_string(e, "source", it.value().source.toUtf8().constData());
+			obs_data_set_int(e, "scale_mode", it.value().scale);
+			obs_data_set_bool(e, "on", it.value().on);
+			obs_data_array_push_back(entries, e);
+			obs_data_release(e);
+		}
+		obs_data_set_array(sd, "entries", entries);
+		obs_data_array_release(entries);
+		obs_data_array_push_back(snaps, sd);
+		obs_data_release(sd);
+	}
+	obs_data_set_array(data, "aux_snapshots", snaps);
+	obs_data_array_release(snaps);
+	obs_data_set_string(data, "aux_last_snapshot", lastSnapshot.toUtf8().constData());
 }
 
 void AuxDock::Load(obs_data_t *data)
@@ -303,6 +363,38 @@ void AuxDock::Load(obs_data_t *data)
 	names.clear();
 	scaleModes.clear();
 	onKeys.clear();
+	lockedKeys.clear();
+	snapshots.clear();
+	lastSnapshot = QString::fromUtf8(obs_data_get_string(data, "aux_last_snapshot"));
+
+	obs_data_array_t *snaps = obs_data_get_array(data, "aux_snapshots");
+	if (snaps) {
+		size_t n = obs_data_array_count(snaps);
+		for (size_t i = 0; i < n; i++) {
+			obs_data_t *sd = obs_data_array_item(snaps, i);
+			Snapshot s;
+			s.name = QString::fromUtf8(obs_data_get_string(sd, "name")).trimmed();
+			obs_data_array_t *entries = obs_data_get_array(sd, "entries");
+			size_t m = entries ? obs_data_array_count(entries) : 0;
+			for (size_t j = 0; j < m; j++) {
+				obs_data_t *e = obs_data_array_item(entries, j);
+				QString k = QString::fromUtf8(obs_data_get_string(e, "screen"));
+				if (!k.isEmpty()) {
+					SnapshotEntry se;
+					se.source = QString::fromUtf8(obs_data_get_string(e, "source"));
+					se.scale = (int)obs_data_get_int(e, "scale_mode");
+					se.on = obs_data_get_bool(e, "on");
+					s.entries.insert(k, se);
+				}
+				obs_data_release(e);
+			}
+			obs_data_array_release(entries);
+			if (!s.name.isEmpty() && FindSnapshot(s.name) < 0)
+				snapshots.append(s);
+			obs_data_release(sd);
+		}
+		obs_data_array_release(snaps);
+	}
 
 	bool autoStart = obs_data_get_bool(data, "aux_auto_start");
 	{
@@ -312,8 +404,8 @@ void AuxDock::Load(obs_data_t *data)
 
 	{
 		int v = obs_data_has_user_value(data, "aux_thumb_refresh")
-			? (int)obs_data_get_int(data, "aux_thumb_refresh")
-			: int(AuxThumbRefresh::Hz1);
+				? (int)obs_data_get_int(data, "aux_thumb_refresh")
+				: int(AuxThumbRefresh::Hz1);
 		if (v < 0 || v > int(AuxThumbRefresh::Realtime))
 			v = int(AuxThumbRefresh::Hz1);
 		QSignalBlocker b(thumbRefreshCombo);
@@ -338,6 +430,8 @@ void AuxDock::Load(obs_data_t *data)
 				if (!n.isEmpty())
 					names[k] = n;
 				scaleModes[k] = sm;
+				if (obs_data_get_bool(item, "locked"))
+					lockedKeys.insert(k);
 				// Se autoStart è abilitato, o se non è il primo caricamento (cambio collection),
 				// ripristiniamo lo stato ON salvato.
 				if ((!firstLoad || autoStart) && wasOn)
@@ -413,8 +507,7 @@ void AuxDock::FillState(obs_data_t *out) const
 		} else if (!id.isEmpty()) {
 			src = id;
 			obs_source_t *s = obs_get_source_by_name(id.toUtf8().constData());
-			kind = (s && obs_scene_from_source(s)) ? QStringLiteral("scene")
-							     : QStringLiteral("source");
+			kind = (s && obs_scene_from_source(s)) ? QStringLiteral("scene") : QStringLiteral("source");
 			obs_source_release(s);
 		}
 		obs_data_set_string(it, "source", src.toUtf8().constData());
@@ -423,6 +516,8 @@ void AuxDock::FillState(obs_data_t *out) const
 		obs_data_set_bool(it, "onAir", b->IsOn());
 		obs_data_set_bool(it, "wantsOn", b->WantsOn());
 		obs_data_set_bool(it, "monitorPresent", b->MonitorPresent());
+		obs_data_set_bool(it, "identify", b->IsIdentifying());
+		obs_data_set_bool(it, "locked", b->IsLocked());
 		obs_data_array_push_back(arr, it);
 		obs_data_release(it);
 	}
@@ -445,6 +540,20 @@ void AuxDock::FillState(obs_data_t *out) const
 	};
 	fill("scenes", scenes);
 	fill("sources", inputs);
+
+	obs_data_array_t *snaps = obs_data_array_create();
+	int index = 0;
+	for (const Snapshot &s : snapshots) {
+		obs_data_t *o = obs_data_create();
+		obs_data_set_string(o, "name", s.name.toUtf8().constData());
+		obs_data_set_int(o, "index", ++index);
+		obs_data_set_bool(o, "active", IsSnapshotActive(s));
+		obs_data_array_push_back(snaps, o);
+		obs_data_release(o);
+	}
+	obs_data_set_array(out, "snapshots", snaps);
+	obs_data_array_release(snaps);
+	obs_data_set_string(out, "lastSnapshot", lastSnapshot.toUtf8().constData());
 }
 
 AuxDock::ApiResult AuxDock::ApiSetSource(int aux, const QString &screenKey, const QString &spec)
@@ -454,6 +563,11 @@ AuxDock::ApiResult AuxDock::ApiSetSource(int aux, const QString &screenKey, cons
 	if (!b) {
 		r.ok = false;
 		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	if (b->IsLocked()) {
+		r.ok = false;
+		r.error = QStringLiteral("Output locked");
 		return r;
 	}
 	QString data = spec;
@@ -480,6 +594,11 @@ AuxDock::ApiResult AuxDock::ApiSetOnAir(int aux, const QString &screenKey, int m
 		r.error = QStringLiteral("Aux not found");
 		return r;
 	}
+	if (b->IsLocked()) {
+		r.ok = false;
+		r.error = QStringLiteral("Output locked");
+		return r;
+	}
 	bool want = (mode == 2) ? !b->IsOn() : (mode == 1);
 	if (want && !b->MonitorPresent()) {
 		r.ok = false;
@@ -499,6 +618,11 @@ AuxDock::ApiResult AuxDock::ApiSetScale(int aux, const QString &screenKey, const
 		r.error = QStringLiteral("Aux not found");
 		return r;
 	}
+	if (b->IsLocked()) {
+		r.ok = false;
+		r.error = QStringLiteral("Output locked");
+		return r;
+	}
 	QString m = mode.trimmed().toLower();
 	if (m == QStringLiteral("fit"))
 		b->SetScaleMode(AuxScaleMode::Fit);
@@ -515,9 +639,381 @@ AuxDock::ApiResult AuxDock::ApiSetScale(int aux, const QString &screenKey, const
 	return r;
 }
 
+// Spegne tutte le uscite non bloccate e chiude le schermate di test
 void AuxDock::ApiAllOff()
 {
-	for (AuxBar *b : bars)
+	for (AuxBar *b : bars) {
+		if (b->IsLocked())
+			continue;
+		b->SetIdentify(false);
 		if (b->IsOn())
 			b->SetOn(false);
+	}
+}
+
+AuxDock::ApiResult AuxDock::ApiSetIdentify(int aux, const QString &screenKey, int mode)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	bool want = (mode == 2) ? !b->IsIdentifying() : (mode == 1);
+	if (want && b->IsLocked()) {
+		r.ok = false;
+		r.error = QStringLiteral("Output locked");
+		return r;
+	}
+	if (want && !b->MonitorPresent()) {
+		r.ok = false;
+		r.error = QStringLiteral("Monitor not available");
+		return r;
+	}
+	b->SetIdentify(want);
+	return r;
+}
+
+AuxDock::ApiResult AuxDock::ApiSetLock(int aux, const QString &screenKey, int mode)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	b->SetLocked((mode == 2) ? !b->IsLocked() : (mode == 1));
+	return r;
+}
+
+void AuxDock::IdentifyAll(bool on)
+{
+	for (AuxBar *b : bars)
+		if (!b->IsLocked() && (b->MonitorPresent() || !on))
+			b->SetIdentify(on);
+	UpdateDockControls();
+}
+
+bool AuxDock::AnyIdentifying() const
+{
+	for (AuxBar *b : bars)
+		if (b->IsIdentifying())
+			return true;
+	return false;
+}
+
+void AuxDock::UpdateDockControls()
+{
+	QSignalBlocker blk(identifyAllButton);
+	identifyAllButton->setChecked(AnyIdentifying());
+	UpdateSnapshotControls();
+}
+
+// ---------------------------------------------------------------- Snapshot
+
+AuxBar *AuxDock::BarByKey(const QString &key) const
+{
+	for (AuxBar *b : bars)
+		if (b->Key() == key)
+			return b;
+	return nullptr;
+}
+
+int AuxDock::FindSnapshot(const QString &name) const
+{
+	for (int i = 0; i < snapshots.size(); i++)
+		if (snapshots[i].name.compare(name.trimmed(), Qt::CaseInsensitive) == 0)
+			return i;
+	return -1;
+}
+
+// Attivo = lo stato attuale di tutte le uscite dello snapshot coincide con quello salvato
+bool AuxDock::IsSnapshotActive(const Snapshot &s) const
+{
+	if (s.entries.isEmpty())
+		return false;
+	for (auto it = s.entries.constBegin(); it != s.entries.constEnd(); ++it) {
+		const QString &k = it.key();
+		const SnapshotEntry &e = it.value();
+		QString src;
+		int scale;
+		bool on;
+		if (AuxBar *b = BarByKey(k)) {
+			src = b->CurrentName();
+			scale = int(b->CurrentScaleMode());
+			on = b->WantsOn();
+		} else {
+			src = assignments.value(k);
+			scale = scaleModes.value(k, int(AuxScaleMode::Fit));
+			on = onKeys.contains(k);
+		}
+		if (src != e.source || scale != e.scale || on != e.on)
+			return false;
+	}
+	return true;
+}
+
+AuxDock::ApiResult AuxDock::SaveSnapshot(const QString &name)
+{
+	ApiResult r;
+	QString n = name.trimmed();
+	if (n.isEmpty()) {
+		r.ok = false;
+		r.error = QStringLiteral("Missing snapshot name");
+		return r;
+	}
+	SyncFromBars();
+	QSet<QString> keys;
+	for (AuxBar *b : bars)
+		keys.insert(b->Key());
+	for (auto it = assignments.constBegin(); it != assignments.constEnd(); ++it)
+		keys.insert(it.key());
+	for (auto it = scaleModes.constBegin(); it != scaleModes.constEnd(); ++it)
+		keys.insert(it.key());
+	keys.unite(onKeys);
+
+	Snapshot s;
+	s.name = n;
+	for (const QString &k : keys) {
+		SnapshotEntry e;
+		e.source = assignments.value(k);
+		e.scale = scaleModes.value(k, int(AuxScaleMode::Fit));
+		e.on = onKeys.contains(k);
+		s.entries.insert(k, e);
+	}
+	int idx = FindSnapshot(n);
+	if (idx >= 0)
+		snapshots[idx] = s;
+	else
+		snapshots.append(s);
+	lastSnapshot = n;
+	UpdateSnapshotControls();
+	stateTimer.start();
+	return r;
+}
+
+AuxDock::ApiResult AuxDock::RecallSnapshot(const QString &name)
+{
+	ApiResult r;
+	int idx = FindSnapshot(name);
+	if (idx < 0) {
+		r.ok = false;
+		r.error = QStringLiteral("Snapshot not found: ") + name;
+		return r;
+	}
+	const Snapshot s = snapshots[idx];
+	SyncFromBars();
+	int missing = 0;
+	for (auto it = s.entries.constBegin(); it != s.entries.constEnd(); ++it) {
+		const QString &k = it.key();
+		const SnapshotEntry &e = it.value();
+		if (AuxBar *b = BarByKey(k)) {
+			if (b->IsLocked())
+				continue; // le uscite bloccate non si toccano
+			if (!b->SelectSource(e.source)) {
+				b->SelectSource(QString()); // sorgente sparita: meglio nero che un'immagine sbagliata
+				missing++;
+			}
+			b->SetScaleMode(static_cast<AuxScaleMode>(e.scale));
+			if (b->IsOn() != e.on)
+				b->SetOn(e.on);
+		} else {
+			// Monitor scollegato: lo stato verrà applicato quando torna
+			if (lockedKeys.contains(k))
+				continue;
+			if (e.source.isEmpty())
+				assignments.remove(k);
+			else
+				assignments[k] = e.source;
+			scaleModes[k] = e.scale;
+			if (e.on)
+				onKeys.insert(k);
+			else
+				onKeys.remove(k);
+		}
+	}
+	if (missing)
+		obs_log(LOG_WARNING, "snapshot '%s': %d sorgenti non trovate, uscite a nero",
+			s.name.toUtf8().constData(), missing);
+	lastSnapshot = s.name;
+	UpdateSnapshotControls();
+	stateTimer.start();
+	return r;
+}
+
+AuxDock::ApiResult AuxDock::RecallSnapshotAt(int index)
+{
+	if (index < 1 || index > snapshots.size()) {
+		ApiResult r;
+		r.ok = false;
+		r.error = QStringLiteral("Snapshot not found: #") + QString::number(index);
+		return r;
+	}
+	return RecallSnapshot(snapshots[index - 1].name);
+}
+
+AuxDock::ApiResult AuxDock::DeleteSnapshot(const QString &name)
+{
+	ApiResult r;
+	int idx = FindSnapshot(name);
+	if (idx < 0) {
+		r.ok = false;
+		r.error = QStringLiteral("Snapshot not found: ") + name;
+		return r;
+	}
+	if (lastSnapshot.compare(snapshots[idx].name, Qt::CaseInsensitive) == 0)
+		lastSnapshot.clear();
+	snapshots.removeAt(idx);
+	UpdateSnapshotControls();
+	stateTimer.start();
+	return r;
+}
+
+AuxDock::ApiResult AuxDock::RenameSnapshot(const QString &name, const QString &newName)
+{
+	ApiResult r;
+	int idx = FindSnapshot(name);
+	if (idx < 0) {
+		r.ok = false;
+		r.error = QStringLiteral("Snapshot not found: ") + name;
+		return r;
+	}
+	QString n = newName.trimmed();
+	if (n.isEmpty()) {
+		r.ok = false;
+		r.error = QStringLiteral("Missing new snapshot name");
+		return r;
+	}
+	// Un altro snapshot con lo stesso nome no; cambiare solo maiuscole e minuscole sì
+	int other = FindSnapshot(n);
+	if (other >= 0 && other != idx) {
+		r.ok = false;
+		r.error = QStringLiteral("Snapshot name already in use: ") + n;
+		return r;
+	}
+	if (lastSnapshot.compare(snapshots[idx].name, Qt::CaseInsensitive) == 0)
+		lastSnapshot = n;
+	snapshots[idx].name = n;
+	UpdateSnapshotControls();
+	stateTimer.start();
+	return r;
+}
+
+// Elenco nel pannello: il pallino indica lo snapshot che corrisponde allo stato attuale
+void AuxDock::UpdateSnapshotControls()
+{
+	QStringList labels, values;
+	for (const Snapshot &s : snapshots) {
+		labels << (IsSnapshotActive(s) ? QString::fromUtf8("\u25CF ") + s.name : s.name);
+		values << s.name;
+	}
+	if (snapshots.isEmpty()) {
+		labels << Tr("AuxOutputs.Dock.Snapshot.None");
+		values << QString();
+	}
+	// Ricostruisce l'elenco solo se è cambiato: altrimenti un menu aperto si richiuderebbe da solo
+	bool same = snapshotCombo->count() == labels.size();
+	for (int i = 0; same && i < labels.size(); i++)
+		same = snapshotCombo->itemText(i) == labels[i] && snapshotCombo->itemData(i).toString() == values[i];
+	if (!same) {
+		QString selected = snapshotCombo->currentData().toString();
+		if (selected.isEmpty())
+			selected = lastSnapshot;
+		QSignalBlocker blk(snapshotCombo);
+		snapshotCombo->clear();
+		for (int i = 0; i < labels.size(); i++)
+			snapshotCombo->addItem(labels[i], values[i]);
+		int idx = snapshotCombo->findData(selected);
+		snapshotCombo->setCurrentIndex(idx >= 0 ? idx : 0);
+	}
+	snapshotCombo->setEnabled(!snapshots.isEmpty());
+	snapshotRecallButton->setEnabled(!snapshots.isEmpty());
+	UpdateSnapshotMenu();
+}
+
+// Le voci del menu riportano il nome dello snapshot scelto nell'elenco, così è chiaro su quale agiscono
+void AuxDock::UpdateSnapshotMenu()
+{
+	QString name = snapshotCombo->currentData().toString();
+	bool has = !name.isEmpty();
+	QString shown = has ? name : QStringLiteral("…");
+	snapshotUpdateAction->setText(Tr("AuxOutputs.Dock.Snapshot.Update").arg(shown));
+	snapshotRenameAction->setText(Tr("AuxOutputs.Dock.Snapshot.RenameItem").arg(shown));
+	snapshotDeleteAction->setText(Tr("AuxOutputs.Dock.Snapshot.DeleteItem").arg(shown));
+	snapshotUpdateAction->setEnabled(has);
+	snapshotRenameAction->setEnabled(has);
+	snapshotDeleteAction->setEnabled(has);
+}
+
+void AuxDock::OnSnapshotRecallClicked()
+{
+	QString name = snapshotCombo->currentData().toString();
+	if (!name.isEmpty())
+		RecallSnapshot(name);
+}
+
+void AuxDock::OnSnapshotSaveClicked()
+{
+	// Nome libero proposto: "Snapshot N" con il primo numero non ancora usato
+	int n = snapshots.size() + 1;
+	while (FindSnapshot(Tr("AuxOutputs.Dock.Snapshot.DefaultName").arg(n)) >= 0)
+		n++;
+	QString suggested = Tr("AuxOutputs.Dock.Snapshot.DefaultName").arg(n);
+	bool ok = false;
+	QString name = QInputDialog::getText(this, Tr("AuxOutputs.Dock.Snapshot.SaveTitle"),
+					     Tr("AuxOutputs.Dock.Snapshot.SavePrompt"), QLineEdit::Normal, suggested,
+					     &ok)
+			       .trimmed();
+	if (!ok || name.isEmpty())
+		return;
+	if (FindSnapshot(name) >= 0 &&
+	    QMessageBox::question(this, Tr("AuxOutputs.Dock.Snapshot.SaveTitle"),
+				  Tr("AuxOutputs.Dock.Snapshot.Overwrite").arg(name)) != QMessageBox::Yes)
+		return;
+	SaveSnapshot(name);
+	snapshotCombo->setCurrentIndex(snapshotCombo->findData(snapshots[FindSnapshot(name)].name));
+}
+
+void AuxDock::OnSnapshotDeleteClicked()
+{
+	QString name = snapshotCombo->currentData().toString();
+	if (name.isEmpty())
+		return;
+	if (QMessageBox::question(this, Tr("AuxOutputs.Dock.Snapshot.Delete"),
+				  Tr("AuxOutputs.Dock.Snapshot.DeleteConfirm").arg(name)) == QMessageBox::Yes)
+		DeleteSnapshot(name);
+}
+
+void AuxDock::OnSnapshotRenameClicked()
+{
+	QString name = snapshotCombo->currentData().toString();
+	if (name.isEmpty())
+		return;
+	bool ok = false;
+	QString newName = QInputDialog::getText(this, Tr("AuxOutputs.Dock.Snapshot.RenameTitle"),
+						Tr("AuxOutputs.Dock.Snapshot.RenamePrompt").arg(name),
+						QLineEdit::Normal, name, &ok)
+				  .trimmed();
+	if (!ok || newName.isEmpty() || newName == name)
+		return;
+	ApiResult r = RenameSnapshot(name, newName);
+	if (!r.ok) {
+		QMessageBox::warning(this, Tr("AuxOutputs.Dock.Snapshot.RenameTitle"),
+				     Tr("AuxOutputs.Dock.Snapshot.NameInUse").arg(newName));
+		return;
+	}
+	snapshotCombo->setCurrentIndex(snapshotCombo->findData(newName));
+}
+
+void AuxDock::OnSnapshotUpdateClicked()
+{
+	QString name = snapshotCombo->currentData().toString();
+	if (name.isEmpty())
+		return;
+	if (QMessageBox::question(this, Tr("AuxOutputs.Dock.Snapshot.SaveTitle"),
+				  Tr("AuxOutputs.Dock.Snapshot.Overwrite").arg(name)) != QMessageBox::Yes)
+		return;
+	SaveSnapshot(name);
 }

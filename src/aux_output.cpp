@@ -1,4 +1,5 @@
 #include "aux_output.hpp"
+#include "aux_pattern.hpp"
 
 #include <QCloseEvent>
 #include <QKeyEvent>
@@ -122,8 +123,16 @@ void AuxOutput::DrawCallback(void *data, uint32_t cx, uint32_t cy)
 {
 	auto *self = static_cast<AuxOutput *>(data);
 	std::lock_guard<std::mutex> lock(self->mtx);
-	if (self->source)
+	if (self->pattern)
+		AuxRenderTexture(self->pattern, cx, cy);
+	else if (self->source)
 		AuxRenderSource(self->source, self->scaleMode, cx, cy);
+}
+
+void AuxOutput::SetPattern(gs_texture_t *tex)
+{
+	std::lock_guard<std::mutex> lock(mtx);
+	pattern = tex;
 }
 
 void AuxOutput::SetScaleMode(AuxScaleMode mode)
@@ -183,8 +192,7 @@ void AuxOutput::resizeEvent(QResizeEvent *)
 {
 	if (display) {
 		qreal dpr = devicePixelRatioF();
-		obs_display_resize(display,
-				   (uint32_t)std::max((int)std::round(width() * dpr), 1),
+		obs_display_resize(display, (uint32_t)std::max((int)std::round(width() * dpr), 1),
 				   (uint32_t)std::max((int)std::round(height() * dpr), 1));
 	}
 }
@@ -280,9 +288,20 @@ void AuxThumbnail::DrawCallback(void *data, uint32_t cx, uint32_t cy)
 {
 	auto *self = static_cast<AuxThumbnail *>(data);
 	std::lock_guard<std::mutex> lock(self->mtx);
-	if (self->source)
+	if (self->pattern)
+		AuxRenderTexture(self->pattern, cx, cy);
+	else if (self->source)
 		AuxRenderSource(self->source, self->scaleMode, cx, cy);
 	self->drawn.store(true);
+}
+
+void AuxThumbnail::SetPattern(gs_texture_t *tex)
+{
+	{
+		std::lock_guard<std::mutex> lock(mtx);
+		pattern = tex;
+	}
+	RequestRefresh();
 }
 
 void AuxThumbnail::CreateDisplay()
@@ -335,8 +354,7 @@ void AuxThumbnail::resizeEvent(QResizeEvent *)
 {
 	if (display) {
 		qreal dpr = devicePixelRatioF();
-		obs_display_resize(display,
-				   (uint32_t)std::max((int)std::round(width() * dpr), 1),
+		obs_display_resize(display, (uint32_t)std::max((int)std::round(width() * dpr), 1),
 				   (uint32_t)std::max((int)std::round(height() * dpr), 1));
 		RequestRefresh(); // il ridimensionamento svuota l'immagine
 	}

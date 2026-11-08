@@ -20,6 +20,19 @@ on:
     tags: ['v*']
 
 jobs:
+  format:
+    name: Formattazione codice
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: clang-format 19 (come il template OBS)
+        run: |
+          pip install --quiet "clang-format>=19,<20"
+          clang-format --version
+          # obs-websocket-api.h è copiato da obs-websocket e resta com'è
+          find src -name '*.cpp' -o -name '*.hpp' | grep -v obs-websocket-api.h \
+            | xargs clang-format --dry-run --Werror
+
   windows:
     name: Windows
     runs-on: windows-2022
@@ -103,7 +116,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
-    needs: [windows, macos]
+    needs: [format, windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
