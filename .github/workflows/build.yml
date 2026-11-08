@@ -58,15 +58,18 @@ jobs:
 
   macos:
     name: macOS
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       CODESIGN_IDENT: "-"
       CODESIGN_TEAM: ""
     steps:
       - uses: actions/checkout@v6
 
-      - name: Select Xcode
-        run: sudo xcode-select --switch /Applications/Xcode_16.1.0.app/Contents/Developer
+      - name: Select Xcode 26.5
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.5.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
 
       - name: Configure
         run: cmake --preset macos-ci -DENABLE_QT=ON -DENABLE_FRONTEND_API=ON -DENABLE_CCACHE=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
