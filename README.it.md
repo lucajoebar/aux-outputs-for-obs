@@ -67,6 +67,9 @@ Tutto viene salvato **nella scene collection** attiva: sorgente di ogni uscita, 
 - **Avvio di OBS:** di default le uscite partono **spente**, per evitare finestre a sorpresa sui proiettori. La casella *Attiva le uscite all'avvio di OBS* le riaccende all'avvio com'erano alla chiusura.
 - **Sorgente eliminata o rinominata:** se elimini la scena o la fonte assegnata, l'uscita torna a nero. Se la rinomini, l'uscita la segue.
 
+### Controllo remoto (Companion)
+Il plugin si può pilotare da **Bitfocus Companion**, Stream Deck o qualsiasi client WebSocket tramite obs-websocket (OBS 28 o successivo): scegliere la sorgente di ogni uscita, accenderle e spegnerle, cambiare la modalità di scala, leggere lo stato e ricevere un evento a ogni cambiamento. È disponibile un modulo Companion già pronto. Vedi [COMPANION.it.md](COMPANION.it.md).
+
 ---
 
 ## Installazione
@@ -105,7 +108,7 @@ Riavvia OBS e apri il pannello da **Visualizza > Pannelli > Aux Outputs** (in in
 - **Installer non firmati**, come descritto sopra.
 
 ## Idee per il futuro
-Preview e Take per ogni aux, transizioni per aux, tasti rapidi (nero, freeze, copia Program), controllo da hotkey o WebSocket (Stream Deck, Companion).
+Preview e Take per ogni aux, transizioni per aux, tasti rapidi (nero, freeze, copia Program), e hotkey di OBS.
 
 ---
 
@@ -135,6 +138,7 @@ In alternativa, GitHub Actions compila tutto: a ogni commit sul branch `main` pr
 - `src/plugin-main.cpp`: punto di ingresso del modulo, eventi di OBS e salvataggio nella scene collection
 - `src/aux_dock.*`: il pannello, le barre e la gestione dei monitor
 - `src/aux_output.*`: la finestra di uscita, il thumbnail e il rendering con le modalità di scala
+- `src/aux_websocket.*`: controllo remoto tramite obs-websocket (vendor `obs-aux-outputs`); `src/obs-websocket-api.h` è l'header ufficiale di obs-websocket
 - `data/locale/*.ini`: i testi dell'interfaccia (`en-US.ini` è la base e il ripiego, `it-IT.ini` la traduzione italiana)
 
 ## Licenza

@@ -12,7 +12,7 @@
 #include <vector>
 #include <obs.h>
 
-#include "aux_output.hpp"
+#include "aux_bar.hpp"
 
 class QCheckBox;
 class QComboBox;
@@ -22,78 +22,9 @@ class QPushButton;
 class QScreen;
 class QVBoxLayout;
 
-class AuxBar : public QFrame {
-	Q_OBJECT
-public:
-	AuxBar(QScreen *screen, const QString &key, int number,
-	       QWidget *parent = nullptr);
-	~AuxBar() override;
-
-	const QString &Key() const { return key; }
-	QScreen *Screen() const { return screen.data(); }
-	bool IsOn() const { return out != nullptr; }
-	bool WantsOn() const { return wantOn; } // volontà dell'utente, anche se il monitor è assente
-	QString CustomName() const { return customName; }
-	void SetCustomName(const QString &n);
-	QString CurrentName() const; // nome attuale ("" = nero, speciale o nome sorgente)
-	AuxScaleMode CurrentScaleMode() const;
-	void SetScaleMode(AuxScaleMode mode);
-
-	void AssignByName(const QString &name);
-	void RefreshSources();
-	void SetOn(bool on);
-	void SetThumbRefresh(AuxThumbRefresh m);
-	void Shutdown(bool immediate = true);
-	void ApplyToOutput();
-	bool IsProgramOrPreview() const;
-
-protected:
-	void mouseDoubleClickEvent(QMouseEvent *e) override;
-
-private slots:
-	void OnComboChanged(int idx);
-	void OnScaleChanged(int idx);
-	void OnToggled(bool on);
-
-private:
-	void UpdateTitle();
-
-	QString key;
-	QPointer<QScreen> screen;
-	QFrame *thumbFrame = nullptr;
-	AuxThumbnail *thumbnail = nullptr;
-	QLabel *title = nullptr;
-	QComboBox *combo = nullptr;
-	QComboBox *scaleCombo = nullptr;
-	QPushButton *toggle = nullptr;
-	AuxOutput *out = nullptr;
-	obs_weak_source_t *weak = nullptr;
-	enum class AuxTargetType {
-		None,
-		Program,
-		Preview,
-		Source
-	} targetType = AuxTargetType::None;
-	QString targetSourceName;
-	AuxScaleMode scaleMode = AuxScaleMode::Fit;
-	int num = 0;
-	QString screenInfo;
-	QString customName;
-	bool wantOn = false;
-};
-
 class AuxDock : public QWidget {
 	Q_OBJECT
 public:
-	struct AuxOutputState {
-		QString key;
-		QString name;
-		QString source;
-		QString sourceLabel;
-		bool on = false;
-		int scaleMode = int(AuxScaleMode::Fit);
-	};
-
 	explicit AuxDock(QWidget *parent = nullptr);
 	~AuxDock() override;
 
@@ -101,12 +32,23 @@ public:
 	void Load(obs_data_t *data);
 	void ShutdownAll();
 	void UpdateProgramPreview();
-	std::vector<AuxOutputState> CollectAuxOutputStates() const;
-	bool SetOutputSourceByKey(const QString &key, const QString &sourceName);
-	bool SetOutputScaleByKey(const QString &key, int scaleMode);
-	bool SetOutputStateByKey(const QString &key, bool on);
+
+	// ---- API per il controllo remoto: chiamare solo dal thread dell'interfaccia ----
+	struct ApiResult {
+		bool ok = true;
+		QString error;
+	};
+	void FillState(obs_data_t *out) const;
+	ApiResult ApiSetSource(int aux, const QString &screenKey, const QString &spec);
+	ApiResult ApiSetOnAir(int aux, const QString &screenKey, int mode); // 0 off, 1 on, 2 toggle
+	ApiResult ApiSetScale(int aux, const QString &screenKey, const QString &mode);
+	void ApiAllOff();
+
+signals:
+	void StateChanged(); // emesso (con ritardo antirimbalzo) a ogni cambio di stato
 
 public slots:
+	void ScheduleStateEvent();
 	void RebuildBars();
 	void RefreshSources();
 	void ScheduleRefresh();
@@ -120,6 +62,7 @@ private slots:
 private:
 	void SyncFromBars();
 	void ClearBars();
+	AuxBar *FindBar(int aux, const QString &screenKey) const;
 	QScreen *MainScreen() const;
 
 	QCheckBox *includeMain;
@@ -136,4 +79,5 @@ private:
 	bool firstLoad = true;              // primo caricamento all'avvio di OBS
 	QTimer rebuildTimer;
 	QTimer refreshTimer;
+	QTimer stateTimer;
 };
