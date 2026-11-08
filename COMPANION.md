@@ -2,7 +2,7 @@
 
 🇬🇧 English · 🇮🇹 [Versione italiana](COMPANION.it.md)
 
-OBS Aux Outputs can be controlled remotely through **obs-websocket**, the WebSocket server built into OBS Studio 28 and later. The plugin registers a *vendor* called **`obs-aux-outputs`** with a handful of requests and one event. Any WebSocket client can use them; this page shows how to use them from **Bitfocus Companion** (Stream Deck and other control surfaces).
+OBS Aux Outputs can be controlled remotely through **obs-websocket**, the WebSocket server built into OBS Studio (the plugin itself requires OBS 33.0 or later). The plugin registers a *vendor* called **`obs-aux-outputs`** with a handful of requests and one event. Any WebSocket client can use them; this page shows how to use them from **Bitfocus Companion** (Stream Deck and other control surfaces).
 
 ## Setup
 1. In OBS: *Tools > WebSocket Server Settings*, enable the server and note the port (4455 by default) and the password.
