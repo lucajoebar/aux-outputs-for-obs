@@ -1,4 +1,5 @@
 #include "aux_dock.hpp"
+#include "plugin-support.h"
 #include "aux_common.hpp"
 
 #include <obs-frontend-api.h>
@@ -25,22 +26,18 @@
 
 static void OnSourceSignal(void *p, calldata_t *)
 {
-	QMetaObject::invokeMethod(static_cast<AuxDock *>(p), "ScheduleRefresh",
-				  Qt::QueuedConnection);
+	QMetaObject::invokeMethod(static_cast<AuxDock *>(p), "ScheduleRefresh", Qt::QueuedConnection);
 }
 
-static const char *kSignals[] = {"source_create", "source_destroy",
-				 "source_remove", "source_rename"};
+static const char *kSignals[] = {"source_create", "source_destroy", "source_remove", "source_rename"};
 
 AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 {
 	auto *lay = new QVBoxLayout(this);
-	includeMain = new QCheckBox(
-		Tr("AuxOutputs.Dock.IncludeMain"), this);
+	includeMain = new QCheckBox(Tr("AuxOutputs.Dock.IncludeMain"), this);
 	lay->addWidget(includeMain);
 
-	autoStartOnLaunch = new QCheckBox(
-		Tr("AuxOutputs.Dock.AutoStart"), this);
+	autoStartOnLaunch = new QCheckBox(Tr("AuxOutputs.Dock.AutoStart"), this);
 	autoStartOnLaunch->setToolTip(Tr("AuxOutputs.Dock.AutoStart.Tooltip"));
 	lay->addWidget(autoStartOnLaunch);
 
@@ -59,8 +56,8 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	identifyAllButton = new QPushButton(Tr("AuxOutputs.Dock.IdentifyAll"), this);
 	identifyAllButton->setCheckable(true);
 	identifyAllButton->setToolTip(Tr("AuxOutputs.Dock.IdentifyAll.Tooltip"));
-	identifyAllButton->setStyleSheet(QStringLiteral(
-		"QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
+	identifyAllButton->setStyleSheet(
+		QStringLiteral("QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
 	lay->addWidget(identifyAllButton);
 	connect(identifyAllButton, &QPushButton::clicked, this, [this]() { IdentifyAll(!AnyIdentifying()); });
 
@@ -87,9 +84,7 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	barsLayout = new QVBoxLayout;
 	lay->addLayout(barsLayout);
 
-	emptyLabel = new QLabel(
-		Tr("AuxOutputs.Dock.NoMonitors"),
-		this);
+	emptyLabel = new QLabel(Tr("AuxOutputs.Dock.NoMonitors"), this);
 	lay->addWidget(emptyLabel);
 	lay->addStretch(1);
 
@@ -102,17 +97,13 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	stateTimer.setInterval(80); // antirimbalzo degli eventi verso il controllo remoto
 	connect(&stateTimer, &QTimer::timeout, this, &AuxDock::StateChanged);
 	connect(&stateTimer, &QTimer::timeout, this, &AuxDock::UpdateDockControls);
-	connect(&refreshTimer, &QTimer::timeout, this,
-		&AuxDock::RefreshSources);
+	connect(&refreshTimer, &QTimer::timeout, this, &AuxDock::RefreshSources);
 
 	connect(includeMain, &QCheckBox::toggled, this, &AuxDock::RebuildBars);
-	connect(qGuiApp, &QGuiApplication::screenAdded, this,
-		&AuxDock::OnScreenAdded);
-	connect(qGuiApp, &QGuiApplication::screenRemoved, this,
-		&AuxDock::OnScreenRemoved);
+	connect(qGuiApp, &QGuiApplication::screenAdded, this, &AuxDock::OnScreenAdded);
+	connect(qGuiApp, &QGuiApplication::screenRemoved, this, &AuxDock::OnScreenRemoved);
 	for (QScreen *s : QGuiApplication::screens())
-		connect(s, &QScreen::geometryChanged, this,
-			&AuxDock::ScheduleRebuild);
+		connect(s, &QScreen::geometryChanged, this, &AuxDock::ScheduleRebuild);
 
 	if (signal_handler_t *sh = obs_get_signal_handler())
 		for (const char *name : kSignals)
@@ -402,8 +393,8 @@ void AuxDock::Load(obs_data_t *data)
 
 	{
 		int v = obs_data_has_user_value(data, "aux_thumb_refresh")
-			? (int)obs_data_get_int(data, "aux_thumb_refresh")
-			: int(AuxThumbRefresh::Hz1);
+				? (int)obs_data_get_int(data, "aux_thumb_refresh")
+				: int(AuxThumbRefresh::Hz1);
 		if (v < 0 || v > int(AuxThumbRefresh::Realtime))
 			v = int(AuxThumbRefresh::Hz1);
 		QSignalBlocker b(thumbRefreshCombo);
@@ -505,8 +496,7 @@ void AuxDock::FillState(obs_data_t *out) const
 		} else if (!id.isEmpty()) {
 			src = id;
 			obs_source_t *s = obs_get_source_by_name(id.toUtf8().constData());
-			kind = (s && obs_scene_from_source(s)) ? QStringLiteral("scene")
-							     : QStringLiteral("source");
+			kind = (s && obs_scene_from_source(s)) ? QStringLiteral("scene") : QStringLiteral("source");
 			obs_source_release(s);
 		}
 		obs_data_set_string(it, "source", src.toUtf8().constData());
@@ -834,8 +824,8 @@ AuxDock::ApiResult AuxDock::RecallSnapshot(const QString &name)
 		}
 	}
 	if (missing)
-		blog(LOG_WARNING, "[obs-aux-outputs] snapshot '%s': %d sorgenti non trovate, uscite a nero",
-		     s.name.toUtf8().constData(), missing);
+		obs_log(LOG_WARNING, "snapshot '%s': %d sorgenti non trovate, uscite a nero",
+			s.name.toUtf8().constData(), missing);
 	lastSnapshot = s.name;
 	UpdateSnapshotControls();
 	stateTimer.start();

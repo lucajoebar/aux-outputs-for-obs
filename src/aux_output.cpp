@@ -192,8 +192,7 @@ void AuxOutput::resizeEvent(QResizeEvent *)
 {
 	if (display) {
 		qreal dpr = devicePixelRatioF();
-		obs_display_resize(display,
-				   (uint32_t)std::max((int)std::round(width() * dpr), 1),
+		obs_display_resize(display, (uint32_t)std::max((int)std::round(width() * dpr), 1),
 				   (uint32_t)std::max((int)std::round(height() * dpr), 1));
 	}
 }
@@ -355,8 +354,7 @@ void AuxThumbnail::resizeEvent(QResizeEvent *)
 {
 	if (display) {
 		qreal dpr = devicePixelRatioF();
-		obs_display_resize(display,
-				   (uint32_t)std::max((int)std::round(width() * dpr), 1),
+		obs_display_resize(display, (uint32_t)std::max((int)std::round(width() * dpr), 1),
 				   (uint32_t)std::max((int)std::round(height() * dpr), 1));
 		RequestRefresh(); // il ridimensionamento svuota l'immagine
 	}

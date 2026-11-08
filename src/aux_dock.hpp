@@ -47,9 +47,9 @@ public:
 	ApiResult ApiSetLock(int aux, const QString &screenKey, int mode);     // 0 off, 1 on, 2 toggle
 
 	// ---- Snapshot: stato di tutte le uscite, salvato nella scene collection ----
-	ApiResult SaveSnapshot(const QString &name);    // sostituisce uno snapshot con lo stesso nome
+	ApiResult SaveSnapshot(const QString &name); // sostituisce uno snapshot con lo stesso nome
 	ApiResult RecallSnapshot(const QString &name);
-	ApiResult RecallSnapshotAt(int index);         // 1 = primo snapshot dell'elenco (hotkey)
+	ApiResult RecallSnapshotAt(int index); // 1 = primo snapshot dell'elenco (hotkey)
 	ApiResult DeleteSnapshot(const QString &name);
 
 	// Identificazione di tutte le uscite non bloccate (pannello, Companion, hotkey)
@@ -107,14 +107,14 @@ private:
 	QSet<QString> lockedKeys;           // uscite bloccate
 	QPushButton *identifyAllButton = nullptr;
 	QList<Snapshot> snapshots;
-	QString lastSnapshot;               // ultimo snapshot richiamato o salvato
+	QString lastSnapshot; // ultimo snapshot richiamato o salvato
 	QComboBox *snapshotCombo = nullptr;
 	QPushButton *snapshotRecallButton = nullptr;
 	QPushButton *snapshotSaveButton = nullptr;
 	QPushButton *snapshotDeleteButton = nullptr;
 	QComboBox *thumbRefreshCombo = nullptr;
 	AuxThumbRefresh thumbRefresh = AuxThumbRefresh::Hz1; // predefinito: 1 Hz
-	bool firstLoad = true;              // primo caricamento all'avvio di OBS
+	bool firstLoad = true;                               // primo caricamento all'avvio di OBS
 	QTimer rebuildTimer;
 	QTimer refreshTimer;
 	QTimer stateTimer;

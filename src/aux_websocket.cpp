@@ -78,7 +78,8 @@ constexpr int kApiVersion = 1;
 
 // Funzioni disponibili: il modulo Companion attiva solo le azioni che il plugin supporta,
 // così plugin e modulo non devono essere aggiornati per forza insieme.
-const char *const kFeatures[] = {"outputs", "sources", "onair", "scale", "alloff", "identify", "lock", "snapshots", "hotkeys"};
+const char *const kFeatures[] = {"outputs",  "sources", "onair",     "scale",  "alloff",
+				 "identify", "lock",    "snapshots", "hotkeys"};
 
 // {} -> {"pluginVersion":"0.8.0","apiVersion":1,"features":[...]}. Non tocca l'interfaccia.
 void HandleGetInfo(obs_data_t *, obs_data_t *resp, void *)
@@ -227,7 +228,7 @@ void EmitState()
 void RegisterRequest(const char *name, obs_websocket_request_callback_function cb)
 {
 	if (!obs_websocket_vendor_register_request(g_vendor, name, cb, nullptr))
-		blog(LOG_WARNING, "[obs-aux-outputs] impossibile registrare la richiesta %s", name);
+		obs_log(LOG_WARNING, "impossibile registrare la richiesta %s", name);
 }
 
 } // namespace
@@ -239,7 +240,7 @@ void Register(AuxDock *dock)
 	g_dock = dock;
 	g_vendor = obs_websocket_register_vendor("obs-aux-outputs");
 	if (!g_vendor) {
-		blog(LOG_WARNING, "[obs-aux-outputs] obs-websocket non disponibile: controllo remoto (Companion) disattivato");
+		obs_log(LOG_WARNING, "obs-websocket non disponibile: controllo remoto (Companion) disattivato");
 		return;
 	}
 	g_active = true;
@@ -257,8 +258,8 @@ void Register(AuxDock *dock)
 	RegisterRequest("DeleteSnapshot", HandleDeleteSnapshot);
 
 	QObject::connect(dock, &AuxDock::StateChanged, dock, []() { EmitState(); });
-	blog(LOG_INFO, "[obs-aux-outputs] controllo remoto attivo (vendor obs-aux-outputs, API %d, plugin %s)", kApiVersion,
-	     PLUGIN_VERSION);
+	obs_log(LOG_INFO, "controllo remoto attivo (vendor obs-aux-outputs, API %d, plugin %s)", kApiVersion,
+		PLUGIN_VERSION);
 }
 
 void Deactivate()

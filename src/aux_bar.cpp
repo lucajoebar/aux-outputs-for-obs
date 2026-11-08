@@ -21,8 +21,7 @@
 #include <algorithm>
 #include <cmath>
 
-AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
-	: QFrame(parent), key(k), screen(s)
+AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent) : QFrame(parent), key(k), screen(s)
 {
 	setFrameShape(QFrame::StyledPanel);
 
@@ -78,21 +77,20 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 	idButton->setCheckable(true);
 	idButton->setMinimumSize(40, 34);
 	idButton->setToolTip(Tr("AuxOutputs.Bar.Identify.Tooltip"));
-	idButton->setStyleSheet(QStringLiteral(
-		"QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
+	idButton->setStyleSheet(
+		QStringLiteral("QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
 
 	lockButton = new QPushButton(QString::fromUtf8("\xF0\x9F\x94\x92"), this); // lucchetto
 	lockButton->setCheckable(true);
 	lockButton->setMinimumSize(40, 34);
 	lockButton->setToolTip(Tr("AuxOutputs.Bar.Lock.Tooltip"));
-	lockButton->setStyleSheet(QStringLiteral(
-		"QPushButton:checked { background:#2c3e50; color:white; }"));
+	lockButton->setStyleSheet(QStringLiteral("QPushButton:checked { background:#2c3e50; color:white; }"));
 
 	toggle = new QPushButton(Tr("AuxOutputs.Bar.Off"), this);
 	toggle->setCheckable(true);
 	toggle->setMinimumSize(85, 34);
-	toggle->setStyleSheet(QStringLiteral(
-		"QPushButton:checked { background:#c0392b; color:white; font-weight:bold; }"));
+	toggle->setStyleSheet(
+		QStringLiteral("QPushButton:checked { background:#c0392b; color:white; font-weight:bold; }"));
 
 	row->addWidget(combo, 1);
 	row->addWidget(scaleCombo);
@@ -103,10 +101,8 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
 
 	mainRow->addLayout(rightLay, 1);
 
-	connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-		this, &AuxBar::OnComboChanged);
-	connect(scaleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-		this, &AuxBar::OnScaleChanged);
+	connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AuxBar::OnComboChanged);
+	connect(scaleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AuxBar::OnScaleChanged);
 	connect(toggle, &QPushButton::toggled, this, &AuxBar::OnToggled);
 	connect(idButton, &QPushButton::toggled, this, &AuxBar::OnIdToggled);
 	connect(lockButton, &QPushButton::toggled, this, &AuxBar::OnLockToggled);
@@ -195,10 +191,8 @@ void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
 {
 	QString standard = Tr("AuxOutputs.Bar.DefaultName").arg(num);
 	bool ok = false;
-	QString text = QInputDialog::getText(
-		this, Tr("AuxOutputs.Bar.RenameTitle"),
-		Tr("AuxOutputs.Bar.RenamePrompt"), QLineEdit::Normal,
-		customName.isEmpty() ? standard : customName, &ok);
+	QString text = QInputDialog::getText(this, Tr("AuxOutputs.Bar.RenameTitle"), Tr("AuxOutputs.Bar.RenamePrompt"),
+					     QLineEdit::Normal, customName.isEmpty() ? standard : customName, &ok);
 	if (ok)
 		SetCustomName(text.trimmed() == standard ? QString() : text);
 	QFrame::mouseDoubleClickEvent(e);
@@ -571,9 +565,7 @@ QString AuxBar::Resolution() const
 	if (!screen)
 		return QString();
 	qreal dpr = screen->devicePixelRatio();
-	return QStringLiteral("%1x%2")
-		.arg(int(screen->size().width() * dpr))
-		.arg(int(screen->size().height() * dpr));
+	return QStringLiteral("%1x%2").arg(int(screen->size().width() * dpr)).arg(int(screen->size().height() * dpr));
 }
 
 // Seleziona la sorgente come se l'utente la scegliesse dal menu.
@@ -585,4 +577,3 @@ bool AuxBar::SelectSource(const QString &data)
 	combo->setCurrentIndex(idx);
 	return true;
 }
-

@@ -1,4 +1,5 @@
 #include <obs-module.h>
+#include "plugin-support.h"
 #include <obs-frontend-api.h>
 #include <util/base.h>
 #include <QPointer>
@@ -8,7 +9,7 @@
 #include "aux_websocket.hpp"
 
 OBS_DECLARE_MODULE()
-OBS_MODULE_USE_DEFAULT_LOCALE("obs-aux-outputs", "en-US")
+OBS_MODULE_USE_DEFAULT_LOCALE("aux-outputs-for-obs", "en-US")
 
 MODULE_EXPORT const char *obs_module_name(void)
 {
@@ -69,7 +70,7 @@ static void on_save_load(obs_data_t *data, bool saving, void *)
 
 bool obs_module_load(void)
 {
-	blog(LOG_INFO, "[obs-aux-outputs] caricato");
+	obs_log(LOG_INFO, "caricato (versione %s)", PLUGIN_VERSION);
 	return true;
 }
 
@@ -78,7 +79,7 @@ MODULE_EXPORT void obs_module_post_load(void)
 	auto *dock = new AuxDock();
 	g_dock = dock;
 	if (!obs_frontend_add_dock_by_id("aux-outputs", obs_module_text("AuxOutputs.Dock.Title"), dock)) {
-		blog(LOG_WARNING, "[obs-aux-outputs] impossibile aggiungere il dock");
+		obs_log(LOG_WARNING, "impossibile aggiungere il dock");
 		delete dock;
 		return;
 	}

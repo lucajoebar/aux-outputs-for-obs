@@ -96,6 +96,23 @@ char *ConfigFile()
 	return obs_module_config_path("hotkeys.json");
 }
 
+// Fino alla 0.7 il plugin si chiamava "obs-aux-outputs": le combinazioni salvate allora stanno
+// nella cartella di configurazione con quel nome, accanto a quella attuale.
+std::string LegacyConfigFile()
+{
+	char *dir = obs_module_config_path("");
+	if (!dir)
+		return std::string();
+	std::string path(dir);
+	bfree(dir);
+	while (!path.empty() && (path.back() == '/' || path.back() == '\\'))
+		path.pop_back();
+	size_t sep = path.find_last_of("/\\");
+	if (sep == std::string::npos)
+		return std::string();
+	return path.substr(0, sep + 1) + "obs-aux-outputs/hotkeys.json";
+}
+
 } // namespace
 
 namespace AuxHotkeys {
@@ -123,6 +140,11 @@ void Register(AuxDock *dock)
 	char *path = ConfigFile();
 	obs_data_t *data = path ? obs_data_create_from_json_file_safe(path, "bak") : nullptr;
 	bfree(path);
+	if (!data) {
+		std::string legacy = LegacyConfigFile();
+		if (!legacy.empty() && os_file_exists(legacy.c_str()))
+			data = obs_data_create_from_json_file_safe(legacy.c_str(), "bak");
+	}
 	if (data) {
 		for (const Hotkey &h : g_hotkeys) {
 			obs_data_array_t *arr = obs_data_get_array(data, h.name.c_str());

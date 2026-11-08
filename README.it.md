@@ -1,10 +1,12 @@
-# OBS Aux Outputs
+# Aux Outputs for OBS
 
 🇬🇧 [English version](README.md) · 🇮🇹 Italiano
 
 Plugin per OBS Studio che trasforma ogni monitor o proiettore collegato al computer in un'**uscita aux indipendente**, come le uscite aux di un mixer video. Per ogni uscita scegli cosa mostrare (una scena, una singola fonte, il Program o il Preview di OBS) senza passare dai proiettori nativi di OBS e senza toccare ciò che sta andando in onda.
 
-Funziona su **Windows** e **macOS**. Richiede OBS Studio **33.0 o superiore**: è compilato con OBS 33.0.1, e OBS rifiuta i plugin compilati per una versione più nuova della propria.
+Funziona su **Windows 10/11 (64 bit)** e **macOS 13 o successivo** (Apple Silicon e Intel). Richiede OBS Studio **33.0 o superiore**: è compilato con OBS 33.0.1, e OBS rifiuta i plugin compilati per una versione più nuova della propria.
+
+> Aux Outputs for OBS è un progetto indipendente, non realizzato né approvato dall'OBS Project. Fino alla versione 0.7 si chiamava *OBS Aux Outputs*.
 
 > **Lingua dell'interfaccia:** il plugin segue la lingua di OBS. Sono incluse inglese e italiano; per ogni altra lingua si usa l'inglese. Le traduzioni sono semplici file `.ini` in `data/locale`: aggiungere una lingua significa tradurre un solo file.
 
@@ -115,9 +117,11 @@ Gli installer **non sono firmati**:
 
 Riavvia OBS e apri il pannello da **Visualizza > Pannelli > Aux Outputs** (in inglese *View > Docks*).
 
+**Aggiornamento dalla 0.7 o precedenti** (quando il plugin si chiamava *OBS Aux Outputs*): gli installer tolgono da soli la vecchia copia (`obs-aux-outputs`) e le scorciatoie da tastiera vengono riprese. Uscite, snapshot e impostazioni restano, perché stanno nella scene collection e nella configurazione di OBS. Se l'avevi installato a mano, cancella tu la vecchia cartella `obs-aux-outputs` o `obs-aux-outputs.plugin`: con entrambi installati OBS caricherebbe il plugin due volte.
+
 ### A mano
-- **Windows:** copia la cartella del plugin in `C:\ProgramData\obs-studio\plugins\obs-aux-outputs\` (contiene `bin\64bit\obs-aux-outputs.dll`).
-- **macOS:** copia `obs-aux-outputs.plugin` in `~/Library/Application Support/obs-studio/plugins/`.
+- **Windows:** copia la cartella del plugin in `C:\ProgramData\obs-studio\plugins\aux-outputs-for-obs\` (contiene `bin\64bit\aux-outputs-for-obs.dll`).
+- **macOS:** copia `aux-outputs-for-obs.plugin` in `~/Library/Application Support/obs-studio/plugins/` (l'installer lo mette in `/Library/Application Support/obs-studio/plugins/`, per tutti gli utenti).
 
 ---
 

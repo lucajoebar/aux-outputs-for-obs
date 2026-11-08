@@ -20,10 +20,10 @@ enum class AuxScaleMode {
 
 // Frequenza di aggiornamento dei thumbnail (selettore unico nel dock)
 enum class AuxThumbRefresh {
-	Static = 0,   // si aggiorna solo quando cambia qualcosa (sorgente, scala, ridimensionamento)
-	Hz1 = 1,      // 1 aggiornamento al secondo
-	Hz5 = 2,      // 5 aggiornamenti al secondo
-	Realtime = 3  // ogni frame di OBS
+	Static = 0,  // si aggiorna solo quando cambia qualcosa (sorgente, scala, ridimensionamento)
+	Hz1 = 1,     // 1 aggiornamento al secondo
+	Hz5 = 2,     // 5 aggiornamenti al secondo
+	Realtime = 3 // ogni frame di OBS
 };
 
 // Funzione di rendering condivisa per output monitor e thumbnail
@@ -33,7 +33,7 @@ class AuxOutput : public QWidget {
 	Q_OBJECT
 
 	obs_display_t *display = nullptr;
-	obs_source_t *source = nullptr; // riferimento forte, protetto da mtx
+	obs_source_t *source = nullptr;  // riferimento forte, protetto da mtx
 	gs_texture_t *pattern = nullptr; // schermata di test (non posseduta), protetta da mtx
 	AuxScaleMode scaleMode = AuxScaleMode::Fit;
 	mutable std::mutex mtx;
@@ -102,6 +102,6 @@ public:
 	void SetSource(obs_source_t *src);
 	void SetScaleMode(AuxScaleMode mode);
 	void SetRefreshMode(AuxThumbRefresh mode);
-	void RequestRefresh(); // ridisegna una volta (se non in tempo reale)
+	void RequestRefresh();              // ridisegna una volta (se non in tempo reale)
 	void SetPattern(gs_texture_t *tex); // come AuxOutput::SetPattern
 };

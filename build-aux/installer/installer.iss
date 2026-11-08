@@ -1,24 +1,30 @@
 ; Installer Windows per il plugin OBS. I parametri arrivano dal workflow (ISCC /D...).
 #ifndef AppName
-  #define AppName "Aux Outputs"
+  #define AppName "Aux Outputs for OBS"
 #endif
 #ifndef PluginName
-  #define PluginName "obs-aux-outputs"
+  #define PluginName "aux-outputs-for-obs"
 #endif
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #ifndef OutName
-  #define OutName "obs-aux-outputs-setup"
+  #define OutName "aux-outputs-for-obs-setup"
 #endif
 
 [Setup]
+; Stesso AppId delle versioni precedenti: il nuovo installer aggiorna quello vecchio
 AppId={{46283090-00A1-4CCC-9DD3-BD21E19CEC12}
-AppName={#AppName} (plugin per OBS Studio)
+AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Luca
+AppPublisherURL=https://github.com/lucajoebar/aux-outputs-for-obs
+; Cartella consigliata dalla wiki del template OBS (non la cartella del programma)
 DefaultDirName={commonappdata}\obs-studio\plugins\{#PluginName}
+; Fino alla 0.7 la cartella aveva un altro nome: non riusare quella dell'installazione precedente
+UsePreviousAppDir=no
 DisableDirPage=yes
+DirExistsWarning=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
@@ -28,14 +34,19 @@ OutputBaseFilename={#OutName}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayName={#AppName} (plugin per OBS Studio)
+UninstallDisplayName={#AppName}
 
 [Languages]
 Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[InstallDelete]
+; Versione precedente con il vecchio nome: se restasse, OBS caricherebbe due copie del plugin
+Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\obs-aux-outputs"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Messages]
 italian.FinishedLabel=Installazione completata. Chiudi e riapri OBS Studio: il pannello si trova in Visualizza > Pannelli > Aux Outputs.
+english.FinishedLabel=Installation complete. Close and reopen OBS Studio: the dock is in View > Docks > Aux Outputs.
