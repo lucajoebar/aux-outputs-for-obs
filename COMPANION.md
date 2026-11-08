@@ -12,7 +12,7 @@ Aux Outputs for OBS can be controlled remotely through **obs-websocket**, the We
    - **Request type:** one of the requests below
    - **Request data:** valid JSON, as shown below
 
-When the plugin starts with obs-websocket available, the OBS log contains a line like `controllo remoto attivo (vendor obs-aux-outputs, API 1, plugin 0.8.0)`. If it says `obs-websocket non disponibile`, enable the WebSocket server or update OBS. If neither line is there, the installed plugin was built without remote control (versions before 0.7.0): update it.
+When the plugin starts with obs-websocket available, the OBS log contains a line like `controllo remoto attivo (vendor obs-aux-outputs, API 1, plugin 1.0.0)`. If it says `obs-websocket non disponibile`, enable the WebSocket server or update OBS. If neither line is there, the installed plugin was built without remote control (versions before 0.7.0): update it.
 
 ## Addressing an output
 Every request that acts on an output identifies it with one of:
@@ -29,17 +29,17 @@ Every request that acts on an output identifies it with one of:
 | `SetOnAir` | `aux` or `screen`, optional `onAir` | Turns the output on or off; without `onAir` it toggles |
 | `SetScaleMode` | `aux` or `screen`, `mode` | Sets the scale mode |
 | `AllOff` | none | Turns off all outputs that are not locked, and removes the identify screens |
-| `SetIdentify` | `aux` or `screen`, optional `on` | Shows or hides the identify and test screen; without `on` it toggles (0.8.0) |
-| `SetLock` | `aux` or `screen`, optional `locked` | Locks or unlocks the output; without `locked` it toggles (0.8.0) |
-| `SaveSnapshot` | `name` | Saves the state of all outputs under this name, replacing a snapshot with the same name (0.8.0) |
-| `RecallSnapshot` | `name` or `index` | Restores a snapshot; `index` counts from 1 in the order of the list (0.8.0) |
-| `DeleteSnapshot` | `name` | Deletes a snapshot (0.8.0) |
-| `RenameSnapshot` | `name`, `newName` | Renames a snapshot, keeping its place in the list (0.8.0) |
+| `SetIdentify` | `aux` or `screen`, optional `on` | Shows or hides the identify and test screen; without `on` it toggles (1.0.0) |
+| `SetLock` | `aux` or `screen`, optional `locked` | Locks or unlocks the output; without `locked` it toggles (1.0.0) |
+| `SaveSnapshot` | `name` | Saves the state of all outputs under this name, replacing a snapshot with the same name (1.0.0) |
+| `RecallSnapshot` | `name` or `index` | Restores a snapshot; `index` counts from 1 in the order of the list (1.0.0) |
+| `DeleteSnapshot` | `name` | Deletes a snapshot (1.0.0) |
+| `RenameSnapshot` | `name`, `newName` | Renames a snapshot, keeping its place in the list (1.0.0) |
 
 A **locked** output refuses `SetSource`, `SetOnAir`, `SetScaleMode` and turning on `SetIdentify` with the error `Output locked`; `AllOff` and `RecallSnapshot` skip it. Only `SetLock` changes it.
 
 ### Features
-`GetInfo` lists what the plugin can do in `features`, for example `[{"name":"snapshots"}, …]`. The names are `outputs`, `sources`, `onair`, `scale`, `alloff` (all versions), and `identify`, `lock`, `snapshots`, `hotkeys` (0.8.0). New requests are added as features without changing `apiVersion`, so a client can work with older and newer plugins; `apiVersion` only changes if an existing request changes in an incompatible way. Plugin 0.7.0 sends no `features`: treat it as the first five.
+`GetInfo` lists what the plugin can do in `features`, for example `[{"name":"snapshots"}, …]`. The names are `outputs`, `sources`, `onair`, `scale`, `alloff` (all versions), and `identify`, `lock`, `snapshots`, `hotkeys` (1.0.0). New requests are added as features without changing `apiVersion`, so a client can work with older and newer plugins; `apiVersion` only changes if an existing request changes in an incompatible way. Plugin 0.7.0 sends no `features`: treat it as the first five.
 
 **`source`** is the exact name of a scene or source, or one of `"@program"`, `"@preview"`, or `"@black"` (an empty string also means black).
 **`mode`** is `"fit"`, `"fill"`, `"stretch"` or `"center"`.
@@ -89,12 +89,12 @@ Every response contains `"success": true`, or `"success": false` with an `"error
   "lastSnapshot": "Opening"
 }
 ```
-`sourceKind` is `black`, `program`, `preview`, `scene` or `source`. `wantsOn` is `true` when the output was on and is waiting for its monitor to come back. A snapshot is `active` when the current state of all its outputs matches it; `lastSnapshot` is the one recalled or saved last. `identify`, `locked`, `snapshots` and `lastSnapshot` exist from 0.8.0.
+`sourceKind` is `black`, `program`, `preview`, `scene` or `source`. `wantsOn` is `true` when the output was on and is waiting for its monitor to come back. A snapshot is `active` when the current state of all its outputs matches it; `lastSnapshot` is the one recalled or saved last. `identify`, `locked`, `snapshots` and `lastSnapshot` exist from 1.0.0.
 
 ## Event
 `AuxStateChanged` is emitted a moment after **any** change, including changes made from the dock itself, when monitors change, and when scenes or sources are added, renamed or removed. Its data has the same shape as the `GetState` response (without `success`).
 
-Companion's OBS module shows the last vendor event in the variables `vendor_event_name`, `vendor_event_type` and `vendor_event_data`. Since each event carries the complete state, those variables always hold the latest state of all outputs and can be used to build buttons that reflect it. A ready-made Companion module is available (`companion-module-aux-outputs`, 0.3.0 or later for snapshots, identify and lock): it offers actions with dropdowns, feedback, variables and presets, so you do not have to write the requests by hand.
+Companion's OBS module shows the last vendor event in the variables `vendor_event_name`, `vendor_event_type` and `vendor_event_data`. Since each event carries the complete state, those variables always hold the latest state of all outputs and can be used to build buttons that reflect it. A ready-made Companion module is available (`companion-module-aux-outputs`, 1.0.0 or later for snapshots, identify and lock): it offers actions with dropdowns, feedback, variables and presets, so you do not have to write the requests by hand.
 
 ## Notes
 - Requests only work while OBS is running and the plugin is loaded. During a scene collection change the outputs are briefly turned off by the plugin.

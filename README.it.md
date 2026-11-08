@@ -170,7 +170,7 @@ cmake --install build_x64 --config RelWithDebInfo --prefix release/RelWithDebInf
 
 Su Windows serve Visual Studio 2022 con il carico di lavoro C++; su macOS serve Xcode. Le dipendenze (OBS e Qt) vengono scaricate in automatico alla prima configurazione.
 
-In alternativa, GitHub Actions compila tutto: a ogni commit sul branch `main` produce l'installer Windows e il pacchetto macOS, e un tag `v…` (per esempio `v0.8.0`) li allega a una release stabile. Lanciando il workflow a mano con *Pubblica* si crea una pre-release, oppure una release stabile spuntando *Stabile*. La versione deve coincidere con `version` in `buildspec.json`.
+In alternativa, GitHub Actions compila tutto: a ogni commit sul branch `main` produce l'installer Windows e il pacchetto macOS, e un tag `v…` (per esempio `v1.0.0`) li allega a una release stabile. Lanciando il workflow a mano con *Pubblica* si crea una pre-release, oppure una release stabile spuntando *Stabile*. La versione deve coincidere con `version` in `buildspec.json`.
 
 ## Struttura del codice
 - `src/plugin-main.cpp`: punto di ingresso del modulo, eventi di OBS e salvataggio nella scene collection

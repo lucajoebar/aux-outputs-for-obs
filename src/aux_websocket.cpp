@@ -81,7 +81,7 @@ constexpr int kApiVersion = 1;
 const char *const kFeatures[] = {"outputs",  "sources", "onair",     "scale",  "alloff",
 				 "identify", "lock",    "snapshots", "hotkeys"};
 
-// {} -> {"pluginVersion":"0.8.0","apiVersion":1,"features":[...]}. Non tocca l'interfaccia.
+// {} -> {"pluginVersion":"1.0.0","apiVersion":1,"features":[...]}. Non tocca l'interfaccia.
 void HandleGetInfo(obs_data_t *, obs_data_t *resp, void *)
 {
 	obs_data_set_bool(resp, "success", true);
