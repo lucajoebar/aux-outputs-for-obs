@@ -78,7 +78,7 @@ constexpr int kApiVersion = 1;
 
 // Funzioni disponibili: il modulo Companion attiva solo le azioni che il plugin supporta,
 // così plugin e modulo non devono essere aggiornati per forza insieme.
-const char *const kFeatures[] = {"outputs", "sources", "onair", "scale", "alloff", "identify", "lock", "snapshots"};
+const char *const kFeatures[] = {"outputs", "sources", "onair", "scale", "alloff", "identify", "lock", "snapshots", "hotkeys"};
 
 // {} -> {"pluginVersion":"0.8.0","apiVersion":1,"features":[...]}. Non tocca l'interfaccia.
 void HandleGetInfo(obs_data_t *, obs_data_t *resp, void *)

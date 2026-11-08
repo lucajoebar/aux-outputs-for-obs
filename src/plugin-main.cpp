@@ -4,6 +4,7 @@
 #include <QPointer>
 
 #include "aux_dock.hpp"
+#include "aux_hotkeys.hpp"
 #include "aux_websocket.hpp"
 
 OBS_DECLARE_MODULE()
@@ -46,6 +47,7 @@ static void on_frontend_event(enum obs_frontend_event ev, void *)
 		// niente richieste remote in chiusura; i display vanno distrutti
 		// prima che OBS chiuda il grafico
 		AuxWebSocketApi::Deactivate();
+		AuxHotkeys::Save();
 		g_dock->ShutdownAll();
 		break;
 	default:
@@ -57,10 +59,12 @@ static void on_save_load(obs_data_t *data, bool saving, void *)
 {
 	if (!g_dock)
 		return;
-	if (saving)
+	if (saving) {
 		g_dock->Save(data);
-	else
+		AuxHotkeys::Save(); // le combinazioni sono globali, ma si salvano insieme al resto
+	} else {
 		g_dock->Load(data);
+	}
 }
 
 bool obs_module_load(void)
@@ -81,11 +85,13 @@ MODULE_EXPORT void obs_module_post_load(void)
 	obs_frontend_add_event_callback(on_frontend_event, nullptr);
 	obs_frontend_add_save_callback(on_save_load, nullptr);
 	AuxWebSocketApi::Register(dock);
+	AuxHotkeys::Register(dock);
 }
 
 void obs_module_unload(void)
 {
 	AuxWebSocketApi::Deactivate();
+	AuxHotkeys::Unregister();
 	obs_frontend_remove_event_callback(on_frontend_event, nullptr);
 	obs_frontend_remove_save_callback(on_save_load, nullptr);
 }
