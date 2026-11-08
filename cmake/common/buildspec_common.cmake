@@ -170,11 +170,9 @@ function(_check_dependencies)
       continue()
     endif()
 
-    if(dependency STREQUAL obs-studio)
-      set(url ${url}/${file})
-    else()
-      set(url ${url}/${version}/${file})
-    endif()
+    # OBS source archives and obs-deps assets are both published under a versioned
+    # GitHub Releases download path: /download/<version>/<asset>.
+    set(url "${url}/${version}/${file}")
 
     if(NOT EXISTS "${dependencies_dir}/${file}")
       message(STATUS "Downloading ${url}")
