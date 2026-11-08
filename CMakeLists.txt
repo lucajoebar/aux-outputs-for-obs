@@ -36,7 +36,7 @@ endif()
 
 target_sources(
   ${CMAKE_PROJECT_NAME}
-  PRIVATE src/plugin-main.cpp src/aux_output.cpp src/aux_output.hpp src/aux_common.cpp src/aux_common.hpp src/aux_bar.cpp src/aux_bar.hpp src/aux_dock.cpp src/aux_dock.hpp src/aux_websocket.cpp src/aux_websocket.hpp src/obs-websocket-api.h
+  PRIVATE src/plugin-main.cpp src/aux_output.cpp src/aux_output.hpp src/aux_pattern.cpp src/aux_pattern.hpp src/aux_common.cpp src/aux_common.hpp src/aux_bar.cpp src/aux_bar.hpp src/aux_dock.cpp src/aux_dock.hpp src/aux_websocket.cpp src/aux_websocket.hpp src/obs-websocket-api.h
 )
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})

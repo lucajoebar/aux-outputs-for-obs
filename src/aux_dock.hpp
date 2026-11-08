@@ -43,6 +43,12 @@ public:
 	ApiResult ApiSetOnAir(int aux, const QString &screenKey, int mode); // 0 off, 1 on, 2 toggle
 	ApiResult ApiSetScale(int aux, const QString &screenKey, const QString &mode);
 	void ApiAllOff();
+	ApiResult ApiSetIdentify(int aux, const QString &screenKey, int mode); // 0 off, 1 on, 2 toggle
+	ApiResult ApiSetLock(int aux, const QString &screenKey, int mode);     // 0 off, 1 on, 2 toggle
+
+	// Identificazione di tutte le uscite non bloccate (pannello, Companion, hotkey)
+	void IdentifyAll(bool on);
+	bool AnyIdentifying() const;
 
 signals:
 	void StateChanged(); // emesso (con ritardo antirimbalzo) a ogni cambio di stato
@@ -56,6 +62,7 @@ public slots:
 
 private slots:
 	void OnThumbRefreshChanged(int idx);
+	void UpdateDockControls();
 	void OnScreenAdded(QScreen *s);
 	void OnScreenRemoved(QScreen *s);
 
@@ -74,6 +81,8 @@ private:
 	QMap<QString, QString> names;       // chiave monitor -> nome personalizzato dell'uscita
 	QMap<QString, int> scaleModes;      // chiave monitor -> modalità scala (0=Fit, 1=Fill, 2=Stretch, 3=Center)
 	QSet<QString> onKeys;               // monitor che l'utente voleva accesi
+	QSet<QString> lockedKeys;           // uscite bloccate
+	QPushButton *identifyAllButton = nullptr;
 	QComboBox *thumbRefreshCombo = nullptr;
 	AuxThumbRefresh thumbRefresh = AuxThumbRefresh::Hz1; // predefinito: 1 Hz
 	bool firstLoad = true;              // primo caricamento all'avvio di OBS

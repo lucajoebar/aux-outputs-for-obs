@@ -34,6 +34,7 @@ class AuxOutput : public QWidget {
 
 	obs_display_t *display = nullptr;
 	obs_source_t *source = nullptr; // riferimento forte, protetto da mtx
+	gs_texture_t *pattern = nullptr; // schermata di test (non posseduta), protetta da mtx
 	AuxScaleMode scaleMode = AuxScaleMode::Fit;
 	mutable std::mutex mtx;
 
@@ -60,6 +61,9 @@ public:
 	void SetScaleMode(AuxScaleMode mode);
 	AuxScaleMode GetScaleMode() const;
 	void ShowOnScreen(QScreen *screen);
+	// Mostra la schermata di test al posto della sorgente (nullptr = torna alla sorgente).
+	// La texture resta di proprietà del chiamante, che la distrugge solo dopo averla tolta.
+	void SetPattern(gs_texture_t *tex);
 };
 
 // Thumbnail dinamico (live) visualizzato nel pannello Dock per ogni AUX
@@ -68,6 +72,7 @@ class AuxThumbnail : public QWidget {
 
 	obs_display_t *display = nullptr;
 	obs_source_t *source = nullptr;
+	gs_texture_t *pattern = nullptr; // schermata di test (non posseduta), protetta da mtx
 	AuxScaleMode scaleMode = AuxScaleMode::Fit;
 	mutable std::mutex mtx;
 
@@ -98,4 +103,5 @@ public:
 	void SetScaleMode(AuxScaleMode mode);
 	void SetRefreshMode(AuxThumbRefresh mode);
 	void RequestRefresh(); // ridisegna una volta (se non in tempo reale)
+	void SetPattern(gs_texture_t *tex); // come AuxOutput::SetPattern
 };

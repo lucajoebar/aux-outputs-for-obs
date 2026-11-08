@@ -54,6 +54,14 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	thumbRefreshCombo->setToolTip(Tr("AuxOutputs.Thumbs.Tooltip"));
 	thumbRow->addWidget(thumbRefreshCombo, 1);
 	lay->addLayout(thumbRow);
+
+	identifyAllButton = new QPushButton(Tr("AuxOutputs.Dock.IdentifyAll"), this);
+	identifyAllButton->setCheckable(true);
+	identifyAllButton->setToolTip(Tr("AuxOutputs.Dock.IdentifyAll.Tooltip"));
+	identifyAllButton->setStyleSheet(QStringLiteral(
+		"QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
+	lay->addWidget(identifyAllButton);
+	connect(identifyAllButton, &QPushButton::clicked, this, [this]() { IdentifyAll(!AnyIdentifying()); });
 	connect(thumbRefreshCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
 		&AuxDock::OnThumbRefreshChanged);
 
@@ -74,6 +82,7 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	stateTimer.setSingleShot(true);
 	stateTimer.setInterval(80); // antirimbalzo degli eventi verso il controllo remoto
 	connect(&stateTimer, &QTimer::timeout, this, &AuxDock::StateChanged);
+	connect(&stateTimer, &QTimer::timeout, this, &AuxDock::UpdateDockControls);
 	connect(&refreshTimer, &QTimer::timeout, this,
 		&AuxDock::RefreshSources);
 
@@ -181,6 +190,10 @@ void AuxDock::SyncFromBars()
 		else
 			names[k] = b->CustomName();
 		scaleModes[k] = int(b->CurrentScaleMode());
+		if (b->IsLocked())
+			lockedKeys.insert(k);
+		else
+			lockedKeys.remove(k);
 	}
 }
 
@@ -255,6 +268,7 @@ void AuxDock::RebuildBars()
 			bar->SetCustomName(names.value(w.key));
 			bar->AssignByName(assignments.value(w.key));
 			bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(w.key, int(AuxScaleMode::Fit))));
+			bar->SetLocked(lockedKeys.contains(w.key));
 			bar->RefreshSources();
 			if (onKeys.contains(w.key))
 				bar->SetOn(true); // riaccende dopo riconnessione monitor o cambio collection
@@ -277,6 +291,7 @@ void AuxDock::Save(obs_data_t *data)
 	for (auto it = scaleModes.constBegin(); it != scaleModes.constEnd(); ++it)
 		keys.insert(it.key());
 	keys.unite(onKeys);
+	keys.unite(lockedKeys);
 
 	obs_data_array_t *arr = obs_data_array_create();
 	for (const QString &k : keys) {
@@ -286,6 +301,7 @@ void AuxDock::Save(obs_data_t *data)
 		obs_data_set_string(item, "name", names.value(k).toUtf8().constData());
 		obs_data_set_int(item, "scale_mode", scaleModes.value(k, int(AuxScaleMode::Fit)));
 		obs_data_set_bool(item, "on", onKeys.contains(k));
+		obs_data_set_bool(item, "locked", lockedKeys.contains(k));
 		obs_data_array_push_back(arr, item);
 		obs_data_release(item);
 	}
@@ -303,6 +319,7 @@ void AuxDock::Load(obs_data_t *data)
 	names.clear();
 	scaleModes.clear();
 	onKeys.clear();
+	lockedKeys.clear();
 
 	bool autoStart = obs_data_get_bool(data, "aux_auto_start");
 	{
@@ -338,6 +355,8 @@ void AuxDock::Load(obs_data_t *data)
 				if (!n.isEmpty())
 					names[k] = n;
 				scaleModes[k] = sm;
+				if (obs_data_get_bool(item, "locked"))
+					lockedKeys.insert(k);
 				// Se autoStart è abilitato, o se non è il primo caricamento (cambio collection),
 				// ripristiniamo lo stato ON salvato.
 				if ((!firstLoad || autoStart) && wasOn)
@@ -423,6 +442,8 @@ void AuxDock::FillState(obs_data_t *out) const
 		obs_data_set_bool(it, "onAir", b->IsOn());
 		obs_data_set_bool(it, "wantsOn", b->WantsOn());
 		obs_data_set_bool(it, "monitorPresent", b->MonitorPresent());
+		obs_data_set_bool(it, "identify", b->IsIdentifying());
+		obs_data_set_bool(it, "locked", b->IsLocked());
 		obs_data_array_push_back(arr, it);
 		obs_data_release(it);
 	}
@@ -456,6 +477,11 @@ AuxDock::ApiResult AuxDock::ApiSetSource(int aux, const QString &screenKey, cons
 		r.error = QStringLiteral("Aux not found");
 		return r;
 	}
+	if (b->IsLocked()) {
+		r.ok = false;
+		r.error = QStringLiteral("Output locked");
+		return r;
+	}
 	QString data = spec;
 	QString s = spec.trimmed();
 	if (s.isEmpty() || s.compare(QStringLiteral("@black"), Qt::CaseInsensitive) == 0)
@@ -480,6 +506,11 @@ AuxDock::ApiResult AuxDock::ApiSetOnAir(int aux, const QString &screenKey, int m
 		r.error = QStringLiteral("Aux not found");
 		return r;
 	}
+	if (b->IsLocked()) {
+		r.ok = false;
+		r.error = QStringLiteral("Output locked");
+		return r;
+	}
 	bool want = (mode == 2) ? !b->IsOn() : (mode == 1);
 	if (want && !b->MonitorPresent()) {
 		r.ok = false;
@@ -499,6 +530,11 @@ AuxDock::ApiResult AuxDock::ApiSetScale(int aux, const QString &screenKey, const
 		r.error = QStringLiteral("Aux not found");
 		return r;
 	}
+	if (b->IsLocked()) {
+		r.ok = false;
+		r.error = QStringLiteral("Output locked");
+		return r;
+	}
 	QString m = mode.trimmed().toLower();
 	if (m == QStringLiteral("fit"))
 		b->SetScaleMode(AuxScaleMode::Fit);
@@ -515,9 +551,73 @@ AuxDock::ApiResult AuxDock::ApiSetScale(int aux, const QString &screenKey, const
 	return r;
 }
 
+// Spegne tutte le uscite non bloccate e chiude le schermate di test
 void AuxDock::ApiAllOff()
 {
-	for (AuxBar *b : bars)
+	for (AuxBar *b : bars) {
+		if (b->IsLocked())
+			continue;
+		b->SetIdentify(false);
 		if (b->IsOn())
 			b->SetOn(false);
+	}
+}
+
+AuxDock::ApiResult AuxDock::ApiSetIdentify(int aux, const QString &screenKey, int mode)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	bool want = (mode == 2) ? !b->IsIdentifying() : (mode == 1);
+	if (want && b->IsLocked()) {
+		r.ok = false;
+		r.error = QStringLiteral("Output locked");
+		return r;
+	}
+	if (want && !b->MonitorPresent()) {
+		r.ok = false;
+		r.error = QStringLiteral("Monitor not available");
+		return r;
+	}
+	b->SetIdentify(want);
+	return r;
+}
+
+AuxDock::ApiResult AuxDock::ApiSetLock(int aux, const QString &screenKey, int mode)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	b->SetLocked((mode == 2) ? !b->IsLocked() : (mode == 1));
+	return r;
+}
+
+void AuxDock::IdentifyAll(bool on)
+{
+	for (AuxBar *b : bars)
+		if (!b->IsLocked() && (b->MonitorPresent() || !on))
+			b->SetIdentify(on);
+	UpdateDockControls();
+}
+
+bool AuxDock::AnyIdentifying() const
+{
+	for (AuxBar *b : bars)
+		if (b->IsIdentifying())
+			return true;
+	return false;
+}
+
+void AuxDock::UpdateDockControls()
+{
+	QSignalBlocker blk(identifyAllButton);
+	identifyAllButton->setChecked(AnyIdentifying());
 }

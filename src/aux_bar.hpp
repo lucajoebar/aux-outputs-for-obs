@@ -1,6 +1,6 @@
 #pragma once
-// Una barra del pannello: thumbnail, titolo, menu della sorgente, scala e interruttore ON AIR
-// di un'uscita aux (un monitor).
+// Una barra del pannello: thumbnail, titolo, menu della sorgente, scala, identificazione,
+// blocco e interruttore ON AIR di un'uscita aux (un monitor).
 
 #include <QFrame>
 #include <QPointer>
@@ -24,7 +24,7 @@ public:
 
 	const QString &Key() const { return key; }
 	QScreen *Screen() const { return screen.data(); }
-	bool IsOn() const { return out != nullptr; }
+	bool IsOn() const { return out != nullptr && wantOn; } // in onda (non conta la finestra aperta solo per il test)
 	bool WantsOn() const { return wantOn; } // volontà dell'utente, anche se il monitor è assente
 	QString CustomName() const { return customName; }
 	void SetCustomName(const QString &n);
@@ -38,6 +38,12 @@ public:
 	void RefreshSources();
 	void SetOn(bool on);
 	void SetThumbRefresh(AuxThumbRefresh m);
+	// Schermata di identificazione e test: apre temporaneamente l'uscita se è spenta
+	bool IsIdentifying() const { return identify; }
+	void SetIdentify(bool on);
+	// Uscita bloccata: comandi del pannello disattivati; le altre parti del plugin la saltano
+	bool IsLocked() const { return locked; }
+	void SetLocked(bool on);
 	void Shutdown(bool immediate = true);
 	void ApplyToOutput();
 	bool IsProgramOrPreview() const;
@@ -61,11 +67,18 @@ private slots:
 	void OnComboChanged(int idx);
 	void OnScaleChanged(int idx);
 	void OnToggled(bool on);
+	void OnIdToggled(bool on);
+	void OnLockToggled(bool on);
 
 private:
 	void UpdateTitle();
 	void UpdateScreenInfo();
 	void ApplyThumbSize();
+	void UpdateLook();          // pulsanti, colore del bordo e abilitazione dei comandi
+	void OpenOutput();          // apre la finestra sul monitor (se non è già aperta)
+	void CloseOutput(bool immediate);
+	void RebuildPattern();      // ridisegna la schermata di test (numero, nome o monitor cambiati)
+	void StopIdentify();        // toglie la schermata di test e libera la texture
 
 	QString key;
 	QPointer<QScreen> screen;
@@ -75,6 +88,8 @@ private:
 	QComboBox *combo = nullptr;
 	QComboBox *scaleCombo = nullptr;
 	QPushButton *toggle = nullptr;
+	QPushButton *idButton = nullptr;
+	QPushButton *lockButton = nullptr;
 	AuxOutput *out = nullptr;
 	obs_weak_source_t *weak = nullptr;
 	enum class AuxTargetType {
@@ -90,5 +105,9 @@ private:
 	QString customName;
 	bool wantOn = false;
 	bool destroying = false;
+	bool identify = false;
+	bool openedForIdentify = false; // finestra aperta solo per il test: si richiude alla fine
+	bool locked = false;
+	gs_texture_t *patternTex = nullptr; // schermata di test, di proprietà della barra
 	QRect shownGeometry; // geometria del monitor quando l'uscita è stata aperta
 };
