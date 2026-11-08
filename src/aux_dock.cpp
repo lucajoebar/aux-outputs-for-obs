@@ -1,5 +1,5 @@
 #include "aux_dock.hpp"
-#include "aux_output.hpp"
+#include "aux_common.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -10,415 +10,15 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMouseEvent>
-#include <QLabel>
-#include <QPair>
 #include <QPushButton>
 #include <QScreen>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
-
-// Testo localizzato dai file data/locale/*.ini (lingua di OBS, con ripiego su en-US)
-static QString Tr(const char *key)
-{
-	return QString::fromUtf8(obs_module_text(key));
-}
-
-static const char *kSpecialProgram = "__OBS_PROGRAM__";
-static const char *kSpecialPreview = "__OBS_PREVIEW__";
-
-// ---------------------------------------------------------------- AuxBar
-
-AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent)
-	: QFrame(parent), key(k), screen(s)
-{
-	setFrameShape(QFrame::StyledPanel);
-
-	auto *mainRow = new QHBoxLayout(this);
-	mainRow->setContentsMargins(8, 8, 8, 8);
-	mainRow->setSpacing(12);
-
-	// Contenitore per il thumbnail con bordo tally (Rosso = ON AIR, Grigio = OFF)
-	thumbFrame = new QFrame(this);
-	thumbFrame->setObjectName(QStringLiteral("thumbFrame"));
-	thumbFrame->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-	thumbFrame->setStyleSheet(QStringLiteral(
-		"QFrame#thumbFrame { border: 2px solid #444444; border-radius: 4px; background: #111111; }"));
-	thumbFrame->setToolTip(Tr("AuxOutputs.Bar.Thumb.Standby"));
-
-	auto *thumbLayout = new QVBoxLayout(thumbFrame);
-	thumbLayout->setContentsMargins(2, 2, 2, 2);
-	thumbLayout->setSpacing(0);
-
-	thumbnail = new AuxThumbnail(thumbFrame);
-
-	// Dimensioni del thumbnail proporzionate all'aspect ratio reale del monitor
-	int maxW = 112;
-	int maxH = 63;
-	int tw = maxW;
-	int th = maxH;
-	if (s) {
-		qreal mw = s->size().width();
-		qreal mh = s->size().height();
-		if (mw > 0 && mh > 0) {
-			float ar = (float)mw / (float)mh;
-			if (ar > (float)maxW / (float)maxH) {
-				tw = maxW;
-				th = std::max((int)std::round((float)maxW / ar), 36);
-			} else {
-				th = maxH;
-				tw = std::max((int)std::round((float)maxH * ar), 36);
-			}
-		}
-	}
-	thumbnail->setFixedSize(tw, th);
-	thumbLayout->addWidget(thumbnail);
-	mainRow->addWidget(thumbFrame);
-
-	auto *rightLay = new QVBoxLayout;
-	rightLay->setSpacing(6);
-
-	num = number;
-	title = new QLabel(this);
-	if (s) {
-		qreal dpr = s->devicePixelRatio();
-		screenInfo = QStringLiteral("%1  (%2×%3)")
-				     .arg(s->name())
-				     .arg(int(s->size().width() * dpr))
-				     .arg(int(s->size().height() * dpr));
-	}
-	UpdateTitle();
-	QFont f = title->font();
-	f.setBold(true);
-	title->setFont(f);
-	rightLay->addWidget(title);
-
-	auto *row = new QHBoxLayout;
-	combo = new QComboBox(this);
-	combo->setMinimumHeight(34);
-	combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-
-	scaleCombo = new QComboBox(this);
-	scaleCombo->setMinimumHeight(34);
-	scaleCombo->setMinimumWidth(115);
-	scaleCombo->addItem(Tr("AuxOutputs.Scale.Fit"), int(AuxScaleMode::Fit));
-	scaleCombo->addItem(Tr("AuxOutputs.Scale.Fill"), int(AuxScaleMode::Fill));
-	scaleCombo->addItem(Tr("AuxOutputs.Scale.Stretch"), int(AuxScaleMode::Stretch));
-	scaleCombo->addItem(Tr("AuxOutputs.Scale.Center"), int(AuxScaleMode::Center));
-	scaleCombo->setToolTip(Tr("AuxOutputs.Scale.Tooltip"));
-
-	toggle = new QPushButton(Tr("AuxOutputs.Bar.Off"), this);
-	toggle->setCheckable(true);
-	toggle->setMinimumSize(85, 34);
-	toggle->setStyleSheet(QStringLiteral(
-		"QPushButton:checked { background:#c0392b; color:white; font-weight:bold; }"));
-
-	row->addWidget(combo, 1);
-	row->addWidget(scaleCombo);
-	row->addWidget(toggle);
-	rightLay->addLayout(row);
-
-	mainRow->addLayout(rightLay, 1);
-
-	connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-		this, &AuxBar::OnComboChanged);
-	connect(scaleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-		this, &AuxBar::OnScaleChanged);
-	connect(toggle, &QPushButton::toggled, this, &AuxBar::OnToggled);
-}
-
-void AuxBar::UpdateTitle()
-{
-	QString name = customName.isEmpty() ? Tr("AuxOutputs.Bar.DefaultName").arg(num) : customName;
-	title->setText(name + QStringLiteral("  ·  ") + screenInfo);
-	title->setToolTip(Tr("AuxOutputs.Bar.RenameTooltip"));
-}
-
-void AuxBar::SetCustomName(const QString &n)
-{
-	customName = n.trimmed();
-	UpdateTitle();
-}
-
-void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
-{
-	QString standard = Tr("AuxOutputs.Bar.DefaultName").arg(num);
-	bool ok = false;
-	QString text = QInputDialog::getText(
-		this, Tr("AuxOutputs.Bar.RenameTitle"),
-		Tr("AuxOutputs.Bar.RenamePrompt"), QLineEdit::Normal,
-		customName.isEmpty() ? standard : customName, &ok);
-	if (ok)
-		SetCustomName(text.trimmed() == standard ? QString() : text);
-	QFrame::mouseDoubleClickEvent(e);
-}
-
-AuxBar::~AuxBar()
-{
-	Shutdown(true);
-	if (thumbnail)
-		thumbnail->SetSource(nullptr);
-	if (weak)
-		obs_weak_source_release(weak);
-}
-
-QString AuxBar::CurrentName() const
-{
-	if (targetType == AuxTargetType::Program)
-		return QString::fromLatin1(kSpecialProgram);
-	if (targetType == AuxTargetType::Preview)
-		return QString::fromLatin1(kSpecialPreview);
-	if (targetType == AuxTargetType::Source && weak) {
-		obs_source_t *s = obs_weak_source_get_source(weak);
-		QString name;
-		if (s && !obs_source_removed(s))
-			name = QString::fromUtf8(obs_source_get_name(s));
-		obs_source_release(s);
-		return name;
-	}
-	return QString();
-}
-
-AuxScaleMode AuxBar::CurrentScaleMode() const
-{
-	return scaleMode;
-}
-
-void AuxBar::SetScaleMode(AuxScaleMode mode)
-{
-	scaleMode = mode;
-	QSignalBlocker b(scaleCombo);
-	int idx = scaleCombo->findData(int(mode));
-	if (idx >= 0)
-		scaleCombo->setCurrentIndex(idx);
-	if (out)
-		out->SetScaleMode(scaleMode);
-	if (thumbnail)
-		thumbnail->SetScaleMode(scaleMode);
-}
-
-void AuxBar::OnScaleChanged(int idx)
-{
-	if (idx < 0)
-		return;
-	scaleMode = static_cast<AuxScaleMode>(scaleCombo->itemData(idx).toInt());
-	if (out)
-		out->SetScaleMode(scaleMode);
-	if (thumbnail)
-		thumbnail->SetScaleMode(scaleMode);
-}
-
-bool AuxBar::IsProgramOrPreview() const
-{
-	return targetType == AuxTargetType::Program || targetType == AuxTargetType::Preview;
-}
-
-void AuxBar::AssignByName(const QString &name)
-{
-	if (weak) {
-		obs_weak_source_release(weak);
-		weak = nullptr;
-	}
-	targetSourceName.clear();
-
-	if (name == QString::fromLatin1(kSpecialProgram)) {
-		targetType = AuxTargetType::Program;
-	} else if (name == QString::fromLatin1(kSpecialPreview)) {
-		targetType = AuxTargetType::Preview;
-	} else if (!name.isEmpty()) {
-		targetType = AuxTargetType::Source;
-		targetSourceName = name;
-		obs_source_t *s = obs_get_source_by_name(name.toUtf8().constData());
-		if (s) {
-			weak = obs_source_get_weak_source(s);
-			obs_source_release(s);
-		}
-	} else {
-		targetType = AuxTargetType::None;
-	}
-	ApplyToOutput();
-}
-
-void AuxBar::ApplyToOutput()
-{
-	obs_source_t *s = nullptr;
-	if (targetType == AuxTargetType::Program) {
-		s = obs_get_output_source(0);
-		if (!s)
-			s = obs_frontend_get_current_scene();
-	} else if (targetType == AuxTargetType::Preview) {
-		s = obs_frontend_get_current_preview_scene();
-		if (!s)
-			s = obs_frontend_get_current_scene();
-	} else if (targetType == AuxTargetType::Source) {
-		s = weak ? obs_weak_source_get_source(weak) : nullptr;
-	}
-
-	if (out) {
-		out->SetScaleMode(scaleMode);
-		out->SetSource(s);
-	}
-	if (thumbnail) {
-		thumbnail->SetScaleMode(scaleMode);
-		thumbnail->SetSource(s);
-	}
-	obs_source_release(s);
-}
-
-typedef QList<QPair<QString, bool>> SourceList; // nome, èScena
-
-static bool EnumSceneCb(void *p, obs_source_t *s)
-{
-	if (!obs_source_removed(s) && !obs_source_is_group(s))
-		static_cast<SourceList *>(p)->append(
-			qMakePair(QString::fromUtf8(obs_source_get_name(s)), true));
-	return true;
-}
-
-static bool EnumInputCb(void *p, obs_source_t *s)
-{
-	if (obs_source_removed(s))
-		return true;
-	if (!(obs_source_get_output_flags(s) & OBS_SOURCE_VIDEO))
-		return true;
-	static_cast<SourceList *>(p)->append(
-		qMakePair(QString::fromUtf8(obs_source_get_name(s)), false));
-	return true;
-}
-
-void AuxBar::RefreshSources()
-{
-	// Sorgente assegnata cancellata o scomparsa: torna a nero e rilascia i riferimenti
-	// (uscita e thumbnail tengono un riferimento forte alla sorgente).
-	if (targetType == AuxTargetType::Source) {
-		obs_source_t *s = weak ? obs_weak_source_get_source(weak) : nullptr;
-		bool gone = !s || obs_source_removed(s);
-		obs_source_release(s);
-		if (gone) {
-			if (weak) {
-				obs_weak_source_release(weak);
-				weak = nullptr;
-			}
-			targetType = AuxTargetType::None;
-			targetSourceName.clear();
-			ApplyToOutput();
-		}
-	}
-
-	QString cur = CurrentName();
-
-	SourceList scenes, inputs;
-	obs_enum_scenes(EnumSceneCb, &scenes);
-	obs_enum_sources(EnumInputCb, &inputs);
-	auto byName = [](const QPair<QString, bool> &a,
-			 const QPair<QString, bool> &b) {
-		return a.first.compare(b.first, Qt::CaseInsensitive) < 0;
-	};
-	std::sort(scenes.begin(), scenes.end(), byName);
-	std::sort(inputs.begin(), inputs.end(), byName);
-
-	QSignalBlocker blocker(combo);
-	combo->clear();
-	combo->addItem(Tr("AuxOutputs.Source.Black"), QString());
-	combo->addItem(Tr("AuxOutputs.Source.Program"), QString::fromLatin1(kSpecialProgram));
-	combo->addItem(Tr("AuxOutputs.Source.Preview"), QString::fromLatin1(kSpecialPreview));
-	for (const auto &e : scenes)
-		combo->addItem(Tr("AuxOutputs.Source.SceneFmt").arg(e.first), e.first);
-	for (const auto &e : inputs)
-		combo->addItem(Tr("AuxOutputs.Source.SourceFmt").arg(e.first), e.first);
-
-	int idx = combo->findData(cur);
-	if (idx >= 0) {
-		combo->setCurrentIndex(idx);
-	} else if (!cur.isEmpty() && targetType == AuxTargetType::Source) {
-		// La sorgente non esiste più: reset a nero
-		if (weak) {
-			obs_weak_source_release(weak);
-			weak = nullptr;
-		}
-		targetType = AuxTargetType::None;
-		combo->setCurrentIndex(0);
-		ApplyToOutput();
-	} else {
-		combo->setCurrentIndex(0);
-	}
-}
-
-void AuxBar::OnComboChanged(int idx)
-{
-	if (idx < 0)
-		return;
-	AssignByName(combo->itemData(idx).toString());
-}
-
-void AuxBar::OnToggled(bool on)
-{
-	if (on) {
-		if (!screen) {
-			QSignalBlocker b(toggle);
-			toggle->setChecked(false);
-			return;
-		}
-		wantOn = true;
-		if (out)
-			return;
-		out = new AuxOutput();
-		out->SetScaleMode(scaleMode);
-		connect(out, &AuxOutput::dismissed, this,
-			[this]() {
-			wantOn = false;
-			Shutdown(false);
-		});
-		ApplyToOutput();
-		out->ShowOnScreen(screen);
-		toggle->setText(Tr("AuxOutputs.Bar.OnAir"));
-		if (thumbFrame) {
-			thumbFrame->setStyleSheet(QStringLiteral(
-				"QFrame#thumbFrame { border: 2px solid #e74c3c; border-radius: 4px; background: #111111; }"));
-			thumbFrame->setToolTip(Tr("AuxOutputs.Bar.Thumb.Live"));
-		}
-	} else {
-		wantOn = false;
-		Shutdown(true);
-	}
-}
-
-void AuxBar::SetOn(bool on)
-{
-	toggle->setChecked(on);
-}
-
-void AuxBar::SetThumbRefresh(AuxThumbRefresh m)
-{
-	if (thumbnail)
-		thumbnail->SetRefreshMode(m);
-}
-
-void AuxBar::Shutdown(bool immediate)
-{
-	if (out) {
-		AuxOutput *o = out;
-		out = nullptr;
-		o->disconnect(this);
-		o->SetSource(nullptr);
-		o->hide();
-		if (immediate)
-			delete o;
-		else
-			o->deleteLater(); // chiamato dentro un evento della finestra
-	}
-	QSignalBlocker b(toggle);
-	toggle->setChecked(false);
-	toggle->setText(Tr("AuxOutputs.Bar.Off"));
-	if (thumbFrame) {
-		thumbFrame->setStyleSheet(QStringLiteral(
-			"QFrame#thumbFrame { border: 2px solid #444444; border-radius: 4px; background: #111111; }"));
-		thumbFrame->setToolTip(Tr("AuxOutputs.Bar.Thumb.Standby"));
-	}
-}
 
 // ---------------------------------------------------------------- AuxDock
 
@@ -471,6 +71,9 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	connect(&rebuildTimer, &QTimer::timeout, this, &AuxDock::RebuildBars);
 	refreshTimer.setSingleShot(true);
 	refreshTimer.setInterval(150);
+	stateTimer.setSingleShot(true);
+	stateTimer.setInterval(80); // antirimbalzo degli eventi verso il controllo remoto
+	connect(&stateTimer, &QTimer::timeout, this, &AuxDock::StateChanged);
 	connect(&refreshTimer, &QTimer::timeout, this,
 		&AuxDock::RefreshSources);
 
@@ -543,6 +146,7 @@ void AuxDock::RefreshSources()
 {
 	for (AuxBar *b : bars)
 		b->RefreshSources();
+	stateTimer.start(); // l'elenco di scene e fonti può essere cambiato
 }
 
 void AuxDock::UpdateProgramPreview()
@@ -590,40 +194,76 @@ void AuxDock::ClearBars()
 	bars.clear();
 }
 
+// Allinea le barre ai monitor attuali SENZA toccare quelle che restano valide: un'uscita in onda
+// non si riavvia quando un altro monitor viene collegato, scollegato o cambia risoluzione.
 void AuxDock::RebuildBars()
 {
-	SyncFromBars();
-	ClearBars();
+	SyncFromBars(); // salva lo stato delle barre esistenti prima di eventuali eliminazioni
 
+	struct Wanted {
+		QScreen *screen;
+		QString key;
+	};
+	std::vector<Wanted> wanted;
 	QScreen *mainScreen = MainScreen();
 	QList<QScreen *> screens = QGuiApplication::screens();
 	std::sort(screens.begin(), screens.end(), [](QScreen *a, QScreen *b) {
 		QRect ga = a->geometry(), gb = b->geometry();
 		return ga.x() != gb.x() ? ga.x() < gb.x() : ga.y() < gb.y();
 	});
-
 	QMap<QString, int> dup;
-	int number = 0;
 	for (QScreen *s : screens) {
 		QString base = s->name() + QStringLiteral("|") + s->serialNumber();
 		int n = dup[base]++;
 		QString key = n ? base + QStringLiteral("#") + QString::number(n) : base;
-
 		if (s == mainScreen && !includeMain->isChecked())
 			continue;
+		wanted.push_back({s, key});
+	}
 
-		auto *bar = new AuxBar(s, key, ++number, this);
+	// 1) Tieni le barre il cui monitor esiste ancora (stesso id e stesso schermo), elimina le altre
+	QMap<QString, AuxBar *> keep;
+	for (AuxBar *b : bars) {
+		bool valid = false;
+		for (const Wanted &w : wanted)
+			if (w.key == b->Key() && w.screen == b->Screen()) {
+				valid = true;
+				break;
+			}
+		barsLayout->removeWidget(b);
+		if (valid) {
+			keep.insert(b->Key(), b);
+		} else {
+			b->Shutdown(true);
+			delete b;
+		}
+	}
+	bars.clear();
+
+	// 2) Ordine e numerazione; crea le barre mancanti
+	int number = 0;
+	for (const Wanted &w : wanted) {
+		++number;
+		AuxBar *bar = keep.value(w.key, nullptr);
+		if (bar) {
+			bar->SetNumber(number);
+			bar->ScreenChanged();
+		} else {
+			bar = new AuxBar(w.screen, w.key, number, this);
+			connect(bar, &AuxBar::changed, this, &AuxDock::ScheduleStateEvent);
+			bar->SetThumbRefresh(thumbRefresh);
+			bar->SetCustomName(names.value(w.key));
+			bar->AssignByName(assignments.value(w.key));
+			bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(w.key, int(AuxScaleMode::Fit))));
+			bar->RefreshSources();
+			if (onKeys.contains(w.key))
+				bar->SetOn(true); // riaccende dopo riconnessione monitor o cambio collection
+		}
 		barsLayout->addWidget(bar);
 		bars.push_back(bar);
-		bar->SetThumbRefresh(thumbRefresh);
-		bar->SetCustomName(names.value(key));
-		bar->AssignByName(assignments.value(key));
-		bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(key, int(AuxScaleMode::Fit))));
-		bar->RefreshSources();
-		if (onKeys.contains(key))
-			bar->SetOn(true); // riaccende dopo riconnessione monitor o cambio collection
 	}
 	emptyLabel->setVisible(bars.empty());
+	stateTimer.start();
 }
 
 void AuxDock::Save(obs_data_t *data)
@@ -713,4 +353,171 @@ void AuxDock::Load(obs_data_t *data)
 	}
 	firstLoad = false;
 	RebuildBars();
+}
+
+// ---------------------------------------------------------------- API controllo remoto
+
+void AuxDock::ScheduleStateEvent()
+{
+	stateTimer.start();
+}
+
+AuxBar *AuxDock::FindBar(int aux, const QString &screenKey) const
+{
+	for (AuxBar *b : bars) {
+		if (!screenKey.isEmpty()) {
+			if (b->Key() == screenKey)
+				return b;
+		} else if (aux > 0 && b->Number() == aux) {
+			return b;
+		}
+	}
+	return nullptr;
+}
+
+static const char *ScaleName(AuxScaleMode m)
+{
+	switch (m) {
+	case AuxScaleMode::Fill:
+		return "fill";
+	case AuxScaleMode::Stretch:
+		return "stretch";
+	case AuxScaleMode::Center:
+		return "center";
+	case AuxScaleMode::Fit:
+	default:
+		return "fit";
+	}
+}
+
+void AuxDock::FillState(obs_data_t *out) const
+{
+	obs_data_array_t *arr = obs_data_array_create();
+	for (AuxBar *b : bars) {
+		obs_data_t *it = obs_data_create();
+		obs_data_set_int(it, "aux", b->Number());
+		obs_data_set_string(it, "screen", b->Key().toUtf8().constData());
+		obs_data_set_string(it, "monitor", b->MonitorName().toUtf8().constData());
+		obs_data_set_string(it, "resolution", b->Resolution().toUtf8().constData());
+		obs_data_set_string(it, "name", b->DisplayName().toUtf8().constData());
+
+		QString id = b->SourceId();
+		QString kind = QStringLiteral("black");
+		QString src;
+		if (id == QString::fromLatin1(kSpecialProgram)) {
+			kind = QStringLiteral("program");
+			src = QStringLiteral("@program");
+		} else if (id == QString::fromLatin1(kSpecialPreview)) {
+			kind = QStringLiteral("preview");
+			src = QStringLiteral("@preview");
+		} else if (!id.isEmpty()) {
+			src = id;
+			obs_source_t *s = obs_get_source_by_name(id.toUtf8().constData());
+			kind = (s && obs_scene_from_source(s)) ? QStringLiteral("scene")
+							     : QStringLiteral("source");
+			obs_source_release(s);
+		}
+		obs_data_set_string(it, "source", src.toUtf8().constData());
+		obs_data_set_string(it, "sourceKind", kind.toUtf8().constData());
+		obs_data_set_string(it, "scale", ScaleName(b->CurrentScaleMode()));
+		obs_data_set_bool(it, "onAir", b->IsOn());
+		obs_data_set_bool(it, "wantsOn", b->WantsOn());
+		obs_data_set_bool(it, "monitorPresent", b->MonitorPresent());
+		obs_data_array_push_back(arr, it);
+		obs_data_release(it);
+	}
+	obs_data_set_array(out, "auxes", arr);
+	obs_data_array_release(arr);
+
+	// Elenchi per i menu a tendina del controllo remoto
+	SourceList scenes, inputs;
+	EnumerateSources(scenes, inputs);
+	auto fill = [&](const char *key, const SourceList &list) {
+		obs_data_array_t *a = obs_data_array_create();
+		for (const auto &e : list) {
+			obs_data_t *o = obs_data_create();
+			obs_data_set_string(o, "name", e.first.toUtf8().constData());
+			obs_data_array_push_back(a, o);
+			obs_data_release(o);
+		}
+		obs_data_set_array(out, key, a);
+		obs_data_array_release(a);
+	};
+	fill("scenes", scenes);
+	fill("sources", inputs);
+}
+
+AuxDock::ApiResult AuxDock::ApiSetSource(int aux, const QString &screenKey, const QString &spec)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	QString data = spec;
+	QString s = spec.trimmed();
+	if (s.isEmpty() || s.compare(QStringLiteral("@black"), Qt::CaseInsensitive) == 0)
+		data.clear();
+	else if (s.compare(QStringLiteral("@program"), Qt::CaseInsensitive) == 0)
+		data = QString::fromLatin1(kSpecialProgram);
+	else if (s.compare(QStringLiteral("@preview"), Qt::CaseInsensitive) == 0)
+		data = QString::fromLatin1(kSpecialPreview);
+	if (!b->SelectSource(data)) {
+		r.ok = false;
+		r.error = QStringLiteral("Source not found: ") + spec;
+	}
+	return r;
+}
+
+AuxDock::ApiResult AuxDock::ApiSetOnAir(int aux, const QString &screenKey, int mode)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	bool want = (mode == 2) ? !b->IsOn() : (mode == 1);
+	if (want && !b->MonitorPresent()) {
+		r.ok = false;
+		r.error = QStringLiteral("Monitor not available");
+		return r;
+	}
+	b->SetOn(want);
+	return r;
+}
+
+AuxDock::ApiResult AuxDock::ApiSetScale(int aux, const QString &screenKey, const QString &mode)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	QString m = mode.trimmed().toLower();
+	if (m == QStringLiteral("fit"))
+		b->SetScaleMode(AuxScaleMode::Fit);
+	else if (m == QStringLiteral("fill"))
+		b->SetScaleMode(AuxScaleMode::Fill);
+	else if (m == QStringLiteral("stretch"))
+		b->SetScaleMode(AuxScaleMode::Stretch);
+	else if (m == QStringLiteral("center") || m == QStringLiteral("1:1"))
+		b->SetScaleMode(AuxScaleMode::Center);
+	else {
+		r.ok = false;
+		r.error = QStringLiteral("Unknown scale mode: ") + mode;
+	}
+	return r;
+}
+
+void AuxDock::ApiAllOff()
+{
+	for (AuxBar *b : bars)
+		if (b->IsOn())
+			b->SetOn(false);
 }
