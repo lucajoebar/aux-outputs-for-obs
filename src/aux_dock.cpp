@@ -80,7 +80,6 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	connect(snapshotRecallButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotRecallClicked);
 	connect(snapshotSaveButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotSaveClicked);
 	connect(snapshotDeleteButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotDeleteClicked);
-	connect(snapshotCombo, QOverload<int>::of(&QComboBox::activated), this, [this](int) { UpdateSnapshotControls(); });
 	UpdateSnapshotControls();
 	connect(thumbRefreshCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
 		&AuxDock::OnThumbRefreshChanged);
@@ -874,19 +873,30 @@ AuxDock::ApiResult AuxDock::DeleteSnapshot(const QString &name)
 // Elenco nel pannello: il pallino indica lo snapshot che corrisponde allo stato attuale
 void AuxDock::UpdateSnapshotControls()
 {
-	QString selected = snapshotCombo->currentData().toString();
-	if (selected.isEmpty())
-		selected = lastSnapshot;
-	QSignalBlocker blk(snapshotCombo);
-	snapshotCombo->clear();
+	QStringList labels, values;
 	for (const Snapshot &s : snapshots) {
-		QString label = IsSnapshotActive(s) ? QString::fromUtf8("\u25CF ") + s.name : s.name;
-		snapshotCombo->addItem(label, s.name);
+		labels << (IsSnapshotActive(s) ? QString::fromUtf8("\u25CF ") + s.name : s.name);
+		values << s.name;
 	}
-	if (snapshots.isEmpty())
-		snapshotCombo->addItem(Tr("AuxOutputs.Dock.Snapshot.None"), QString());
-	int idx = snapshotCombo->findData(selected);
-	snapshotCombo->setCurrentIndex(idx >= 0 ? idx : 0);
+	if (snapshots.isEmpty()) {
+		labels << Tr("AuxOutputs.Dock.Snapshot.None");
+		values << QString();
+	}
+	// Ricostruisce l'elenco solo se è cambiato: altrimenti un menu aperto si richiuderebbe da solo
+	bool same = snapshotCombo->count() == labels.size();
+	for (int i = 0; same && i < labels.size(); i++)
+		same = snapshotCombo->itemText(i) == labels[i] && snapshotCombo->itemData(i).toString() == values[i];
+	if (!same) {
+		QString selected = snapshotCombo->currentData().toString();
+		if (selected.isEmpty())
+			selected = lastSnapshot;
+		QSignalBlocker blk(snapshotCombo);
+		snapshotCombo->clear();
+		for (int i = 0; i < labels.size(); i++)
+			snapshotCombo->addItem(labels[i], values[i]);
+		int idx = snapshotCombo->findData(selected);
+		snapshotCombo->setCurrentIndex(idx >= 0 ? idx : 0);
+	}
 	snapshotCombo->setEnabled(!snapshots.isEmpty());
 	snapshotRecallButton->setEnabled(!snapshots.isEmpty());
 	snapshotDeleteButton->setEnabled(!snapshots.isEmpty());
