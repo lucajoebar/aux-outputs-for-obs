@@ -206,6 +206,13 @@ void HandleDeleteSnapshot(obs_data_t *req, obs_data_t *resp, void *)
 	Handle(resp, [&]() { return g_dock->DeleteSnapshot(name); });
 }
 
+void HandleRenameSnapshot(obs_data_t *req, obs_data_t *resp, void *)
+{
+	QString name = Str(req, "name");
+	QString newName = Str(req, "newName");
+	Handle(resp, [&]() { return g_dock->RenameSnapshot(name, newName); });
+}
+
 void EmitState()
 {
 	if (!g_active.load() || !g_vendor || !g_dock)
@@ -256,6 +263,7 @@ void Register(AuxDock *dock)
 	RegisterRequest("SaveSnapshot", HandleSaveSnapshot);
 	RegisterRequest("RecallSnapshot", HandleRecallSnapshot);
 	RegisterRequest("DeleteSnapshot", HandleDeleteSnapshot);
+	RegisterRequest("RenameSnapshot", HandleRenameSnapshot);
 
 	QObject::connect(dock, &AuxDock::StateChanged, dock, []() { EmitState(); });
 	obs_log(LOG_INFO, "controllo remoto attivo (vendor obs-aux-outputs, API %d, plugin %s)", kApiVersion,

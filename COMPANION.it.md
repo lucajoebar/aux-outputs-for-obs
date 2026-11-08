@@ -34,6 +34,7 @@ Ogni richiesta che agisce su un'uscita la identifica con uno di questi campi:
 | `SaveSnapshot` | `name` | Salva con questo nome lo stato di tutte le uscite, sostituendo uno snapshot con lo stesso nome (0.8.0) |
 | `RecallSnapshot` | `name` oppure `index` | Richiama uno snapshot; `index` conta da 1 nell'ordine dell'elenco (0.8.0) |
 | `DeleteSnapshot` | `name` | Elimina uno snapshot (0.8.0) |
+| `RenameSnapshot` | `name`, `newName` | Rinomina uno snapshot, che resta nella stessa posizione dell'elenco (0.8.0) |
 
 Un'uscita **bloccata** rifiuta `SetSource`, `SetOnAir`, `SetScaleMode` e l'accensione di `SetIdentify` con l'errore `Output locked`; `AllOff` e `RecallSnapshot` la saltano. Solo `SetLock` la cambia.
 
@@ -56,9 +57,10 @@ Esempi di *Request data*:
 {"aux": 2, "locked": true}
 {"name": "Apertura"}
 {"index": 1}
+{"name": "Apertura", "newName": "Apertura - Atto 1"}
 ```
 
-Ogni risposta contiene `"success": true`, oppure `"success": false` con un messaggio in `"error"` (per esempio `Aux not found`, `Source not found: …`, `Monitor not available`, `Output locked`, `Snapshot not found: …`).
+Ogni risposta contiene `"success": true`, oppure `"success": false` con un messaggio in `"error"` (per esempio `Aux not found`, `Source not found: …`, `Monitor not available`, `Output locked`, `Snapshot not found: …`, `Snapshot name already in use: …`).
 
 ### Risposta di `GetState`
 ```json

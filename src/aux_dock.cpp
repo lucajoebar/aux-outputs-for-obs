@@ -68,14 +68,17 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	snapshotCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	snapshotRecallButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Recall"), this);
 	snapshotSaveButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Save"), this);
+	snapshotRenameButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Rename"), this);
 	snapshotDeleteButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Delete"), this);
 	snapRow->addWidget(snapshotCombo, 1);
 	snapRow->addWidget(snapshotRecallButton);
 	snapRow->addWidget(snapshotSaveButton);
+	snapRow->addWidget(snapshotRenameButton);
 	snapRow->addWidget(snapshotDeleteButton);
 	lay->addLayout(snapRow);
 	connect(snapshotRecallButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotRecallClicked);
 	connect(snapshotSaveButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotSaveClicked);
+	connect(snapshotRenameButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotRenameClicked);
 	connect(snapshotDeleteButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotDeleteClicked);
 	UpdateSnapshotControls();
 	connect(thumbRefreshCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
@@ -860,6 +863,36 @@ AuxDock::ApiResult AuxDock::DeleteSnapshot(const QString &name)
 	return r;
 }
 
+AuxDock::ApiResult AuxDock::RenameSnapshot(const QString &name, const QString &newName)
+{
+	ApiResult r;
+	int idx = FindSnapshot(name);
+	if (idx < 0) {
+		r.ok = false;
+		r.error = QStringLiteral("Snapshot not found: ") + name;
+		return r;
+	}
+	QString n = newName.trimmed();
+	if (n.isEmpty()) {
+		r.ok = false;
+		r.error = QStringLiteral("Missing new snapshot name");
+		return r;
+	}
+	// Un altro snapshot con lo stesso nome no; cambiare solo maiuscole e minuscole sì
+	int other = FindSnapshot(n);
+	if (other >= 0 && other != idx) {
+		r.ok = false;
+		r.error = QStringLiteral("Snapshot name already in use: ") + n;
+		return r;
+	}
+	if (lastSnapshot.compare(snapshots[idx].name, Qt::CaseInsensitive) == 0)
+		lastSnapshot = n;
+	snapshots[idx].name = n;
+	UpdateSnapshotControls();
+	stateTimer.start();
+	return r;
+}
+
 // Elenco nel pannello: il pallino indica lo snapshot che corrisponde allo stato attuale
 void AuxDock::UpdateSnapshotControls()
 {
@@ -889,6 +922,7 @@ void AuxDock::UpdateSnapshotControls()
 	}
 	snapshotCombo->setEnabled(!snapshots.isEmpty());
 	snapshotRecallButton->setEnabled(!snapshots.isEmpty());
+	snapshotRenameButton->setEnabled(!snapshots.isEmpty());
 	snapshotDeleteButton->setEnabled(!snapshots.isEmpty());
 }
 
@@ -927,4 +961,25 @@ void AuxDock::OnSnapshotDeleteClicked()
 	if (QMessageBox::question(this, Tr("AuxOutputs.Dock.Snapshot.Delete"),
 				  Tr("AuxOutputs.Dock.Snapshot.DeleteConfirm").arg(name)) == QMessageBox::Yes)
 		DeleteSnapshot(name);
+}
+
+void AuxDock::OnSnapshotRenameClicked()
+{
+	QString name = snapshotCombo->currentData().toString();
+	if (name.isEmpty())
+		return;
+	bool ok = false;
+	QString newName = QInputDialog::getText(this, Tr("AuxOutputs.Dock.Snapshot.RenameTitle"),
+						Tr("AuxOutputs.Dock.Snapshot.RenamePrompt").arg(name),
+						QLineEdit::Normal, name, &ok)
+				  .trimmed();
+	if (!ok || newName.isEmpty() || newName == name)
+		return;
+	ApiResult r = RenameSnapshot(name, newName);
+	if (!r.ok) {
+		QMessageBox::warning(this, Tr("AuxOutputs.Dock.Snapshot.RenameTitle"),
+				     Tr("AuxOutputs.Dock.Snapshot.NameInUse").arg(newName));
+		return;
+	}
+	snapshotCombo->setCurrentIndex(snapshotCombo->findData(newName));
 }

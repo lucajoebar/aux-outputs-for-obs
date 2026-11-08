@@ -71,12 +71,13 @@ An output that is **off** opens only for the test and closes again when the test
 The **padlock** locks an output during a show: its menu, scale, ID and ON AIR controls are disabled, and Companion, snapshots, hotkeys, *all outputs off* and *identify all* leave it untouched. Click the padlock again to unlock it. The lock is saved in the scene collection.
 
 ### Snapshots
-A **snapshot** stores the state of every output (source, scale mode, on or off) under a name, so a whole setup can be restored with one click, one Companion button or one hotkey. The row at the top of the dock has the list and the **Recall**, **Save…** and **Delete** buttons.
+A **snapshot** stores the state of every output (source, scale mode, on or off) under a name, so a whole setup can be restored with one click, one Companion button or one hotkey. The row at the top of the dock has the list and the **Recall**, **Save…**, **Rename…** and **Delete** buttons.
 
 - Snapshots are saved in the **scene collection**, like the rest of the setup.
 - A dot (●) in the list marks the snapshot that matches the current state of the outputs; it disappears as soon as something is changed by hand.
 - When recalling, **locked outputs are skipped**. An output whose monitor is unplugged gets the state when the monitor comes back. If a scene or source of the snapshot no longer exists, that output goes to black (a line in the OBS log says so).
 - Saving with an existing name replaces that snapshot, after asking.
+- Renaming keeps the snapshot in the same place in the list, so hotkeys and Companion buttons that recall it by position keep working; a name already used by another snapshot is refused.
 
 ### Hotkeys
 In *Settings > Hotkeys* the plugin adds, under *Aux Outputs*:

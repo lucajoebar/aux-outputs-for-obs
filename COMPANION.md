@@ -34,6 +34,7 @@ Every request that acts on an output identifies it with one of:
 | `SaveSnapshot` | `name` | Saves the state of all outputs under this name, replacing a snapshot with the same name (0.8.0) |
 | `RecallSnapshot` | `name` or `index` | Restores a snapshot; `index` counts from 1 in the order of the list (0.8.0) |
 | `DeleteSnapshot` | `name` | Deletes a snapshot (0.8.0) |
+| `RenameSnapshot` | `name`, `newName` | Renames a snapshot, keeping its place in the list (0.8.0) |
 
 A **locked** output refuses `SetSource`, `SetOnAir`, `SetScaleMode` and turning on `SetIdentify` with the error `Output locked`; `AllOff` and `RecallSnapshot` skip it. Only `SetLock` changes it.
 
@@ -56,9 +57,10 @@ Examples of *Request data*:
 {"aux": 2, "locked": true}
 {"name": "Opening"}
 {"index": 1}
+{"name": "Opening", "newName": "Opening - Act 1"}
 ```
 
-Every response contains `"success": true`, or `"success": false` with an `"error"` message (for example `Aux not found`, `Source not found: …`, `Monitor not available`, `Output locked`, `Snapshot not found: …`).
+Every response contains `"success": true`, or `"success": false` with an `"error"` message (for example `Aux not found`, `Source not found: …`, `Monitor not available`, `Output locked`, `Snapshot not found: …`, `Snapshot name already in use: …`).
 
 ### `GetState` response
 ```json

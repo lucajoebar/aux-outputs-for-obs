@@ -51,6 +51,7 @@ public:
 	ApiResult RecallSnapshot(const QString &name);
 	ApiResult RecallSnapshotAt(int index); // 1 = primo snapshot dell'elenco (hotkey)
 	ApiResult DeleteSnapshot(const QString &name);
+	ApiResult RenameSnapshot(const QString &name, const QString &newName); // mantiene la posizione
 
 	// Identificazione di tutte le uscite non bloccate (pannello, Companion, hotkey)
 	void IdentifyAll(bool on);
@@ -72,6 +73,7 @@ private slots:
 	void OnSnapshotRecallClicked();
 	void OnSnapshotSaveClicked();
 	void OnSnapshotDeleteClicked();
+	void OnSnapshotRenameClicked();
 	void OnScreenAdded(QScreen *s);
 	void OnScreenRemoved(QScreen *s);
 
@@ -112,6 +114,7 @@ private:
 	QPushButton *snapshotRecallButton = nullptr;
 	QPushButton *snapshotSaveButton = nullptr;
 	QPushButton *snapshotDeleteButton = nullptr;
+	QPushButton *snapshotRenameButton = nullptr;
 	QComboBox *thumbRefreshCombo = nullptr;
 	AuxThumbRefresh thumbRefresh = AuxThumbRefresh::Hz1; // predefinito: 1 Hz
 	bool firstLoad = true;                               // primo caricamento all'avvio di OBS
