@@ -46,6 +46,12 @@ public:
 	ApiResult ApiSetIdentify(int aux, const QString &screenKey, int mode); // 0 off, 1 on, 2 toggle
 	ApiResult ApiSetLock(int aux, const QString &screenKey, int mode);     // 0 off, 1 on, 2 toggle
 
+	// ---- Snapshot: stato di tutte le uscite, salvato nella scene collection ----
+	ApiResult SaveSnapshot(const QString &name);    // sostituisce uno snapshot con lo stesso nome
+	ApiResult RecallSnapshot(const QString &name);
+	ApiResult RecallSnapshotAt(int index);         // 1 = primo snapshot dell'elenco (hotkey)
+	ApiResult DeleteSnapshot(const QString &name);
+
 	// Identificazione di tutte le uscite non bloccate (pannello, Companion, hotkey)
 	void IdentifyAll(bool on);
 	bool AnyIdentifying() const;
@@ -63,6 +69,9 @@ public slots:
 private slots:
 	void OnThumbRefreshChanged(int idx);
 	void UpdateDockControls();
+	void OnSnapshotRecallClicked();
+	void OnSnapshotSaveClicked();
+	void OnSnapshotDeleteClicked();
 	void OnScreenAdded(QScreen *s);
 	void OnScreenRemoved(QScreen *s);
 
@@ -70,6 +79,20 @@ private:
 	void SyncFromBars();
 	void ClearBars();
 	AuxBar *FindBar(int aux, const QString &screenKey) const;
+	AuxBar *BarByKey(const QString &key) const;
+
+	struct SnapshotEntry {
+		QString source; // nome sorgente o id speciale ("" = nero)
+		int scale = 0;
+		bool on = false;
+	};
+	struct Snapshot {
+		QString name;
+		QMap<QString, SnapshotEntry> entries; // chiave monitor -> stato dell'uscita
+	};
+	int FindSnapshot(const QString &name) const;
+	bool IsSnapshotActive(const Snapshot &s) const;
+	void UpdateSnapshotControls();
 	QScreen *MainScreen() const;
 
 	QCheckBox *includeMain;
@@ -83,6 +106,12 @@ private:
 	QSet<QString> onKeys;               // monitor che l'utente voleva accesi
 	QSet<QString> lockedKeys;           // uscite bloccate
 	QPushButton *identifyAllButton = nullptr;
+	QList<Snapshot> snapshots;
+	QString lastSnapshot;               // ultimo snapshot richiamato o salvato
+	QComboBox *snapshotCombo = nullptr;
+	QPushButton *snapshotRecallButton = nullptr;
+	QPushButton *snapshotSaveButton = nullptr;
+	QPushButton *snapshotDeleteButton = nullptr;
 	QComboBox *thumbRefreshCombo = nullptr;
 	AuxThumbRefresh thumbRefresh = AuxThumbRefresh::Hz1; // predefinito: 1 Hz
 	bool firstLoad = true;              // primo caricamento all'avvio di OBS

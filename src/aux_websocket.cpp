@@ -78,7 +78,7 @@ constexpr int kApiVersion = 1;
 
 // Funzioni disponibili: il modulo Companion attiva solo le azioni che il plugin supporta,
 // così plugin e modulo non devono essere aggiornati per forza insieme.
-const char *const kFeatures[] = {"outputs", "sources", "onair", "scale", "alloff", "identify", "lock"};
+const char *const kFeatures[] = {"outputs", "sources", "onair", "scale", "alloff", "identify", "lock", "snapshots"};
 
 // {} -> {"pluginVersion":"0.8.0","apiVersion":1,"features":[...]}. Non tocca l'interfaccia.
 void HandleGetInfo(obs_data_t *, obs_data_t *resp, void *)
@@ -179,6 +179,32 @@ void HandleSetLock(obs_data_t *req, obs_data_t *resp, void *)
 	Handle(resp, [&]() { return g_dock->ApiSetLock(aux, screen, mode); });
 }
 
+// {"name":"Apertura"} : salva lo stato attuale (sostituisce uno snapshot con lo stesso nome)
+void HandleSaveSnapshot(obs_data_t *req, obs_data_t *resp, void *)
+{
+	QString name = Str(req, "name");
+	Handle(resp, [&]() { return g_dock->SaveSnapshot(name); });
+}
+
+// {"name":"Apertura"} oppure {"index":1}
+void HandleRecallSnapshot(obs_data_t *req, obs_data_t *resp, void *)
+{
+	QString name = Str(req, "name");
+	int index = IntLoose(req, "index");
+	if (name.isEmpty() && index <= 0) {
+		Fail(resp, "Missing 'name' or 'index'");
+		return;
+	}
+	Handle(resp, [&]() { return name.isEmpty() ? g_dock->RecallSnapshotAt(index) : g_dock->RecallSnapshot(name); });
+}
+
+// {"name":"Apertura"}
+void HandleDeleteSnapshot(obs_data_t *req, obs_data_t *resp, void *)
+{
+	QString name = Str(req, "name");
+	Handle(resp, [&]() { return g_dock->DeleteSnapshot(name); });
+}
+
 void EmitState()
 {
 	if (!g_active.load() || !g_vendor || !g_dock)
@@ -226,6 +252,9 @@ void Register(AuxDock *dock)
 	RegisterRequest("AllOff", HandleAllOff);
 	RegisterRequest("SetIdentify", HandleSetIdentify);
 	RegisterRequest("SetLock", HandleSetLock);
+	RegisterRequest("SaveSnapshot", HandleSaveSnapshot);
+	RegisterRequest("RecallSnapshot", HandleRecallSnapshot);
+	RegisterRequest("DeleteSnapshot", HandleDeleteSnapshot);
 
 	QObject::connect(dock, &AuxDock::StateChanged, dock, []() { EmitState(); });
 	blog(LOG_INFO, "[obs-aux-outputs] controllo remoto attivo (vendor obs-aux-outputs, API %d, plugin %s)", kApiVersion,
