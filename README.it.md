@@ -71,12 +71,12 @@ Un'uscita **spenta** si apre solo per il test e si richiude quando lo togli; un'
 Il **lucchetto** blocca un'uscita durante lo spettacolo: menu, scala, ID e ON AIR si disattivano, e Companion, snapshot, hotkey, *spegni tutte* e *identifica tutte* non la toccano. Un altro clic sul lucchetto la sblocca. Il blocco viene salvato nella scene collection.
 
 ### Snapshot
-Uno **snapshot** registra con un nome lo stato di tutte le uscite (sorgente, modalità di scala, accesa o spenta), così un'intera configurazione si richiama con un clic, un tasto di Companion o una hotkey. La riga in cima al pannello ha l'elenco e i pulsanti **Richiama**, **Salva…**, **Rinomina…** ed **Elimina**.
+Uno **snapshot** registra con un nome lo stato di tutte le uscite (sorgente, modalità di scala, accesa o spenta), così un'intera configurazione si richiama con un clic, un tasto di Companion o una hotkey. La riga in cima al pannello ha l'elenco, il pulsante **Richiama** e il menu **Gestisci**, con *Salva come nuovo snapshot…*, *Aggiorna con lo stato attuale*, *Rinomina…* ed *Elimina…* (agiscono sullo snapshot scelto nell'elenco).
 
 - Gli snapshot sono salvati nella **scene collection**, come il resto della configurazione.
 - Un pallino (●) nell'elenco indica lo snapshot che corrisponde allo stato attuale delle uscite; sparisce appena cambi qualcosa a mano.
 - Al richiamo **le uscite bloccate vengono saltate**. Un'uscita con il monitor scollegato riceve lo stato quando il monitor torna. Se una scena o fonte dello snapshot non esiste più, quell'uscita va a nero (una riga nel log di OBS lo segnala).
-- Salvando con un nome già usato, lo snapshot viene sostituito dopo una conferma.
+- Salvando con un nome già usato, o aggiornando, lo snapshot viene sostituito dopo una conferma.
 - Rinominando, lo snapshot resta nella stessa posizione dell'elenco, quindi hotkey e pulsanti Companion che lo richiamano per posizione continuano a funzionare; un nome già usato da un altro snapshot viene rifiutato.
 
 ### Hotkey

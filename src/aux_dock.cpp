@@ -13,6 +13,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -67,19 +68,26 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	snapshotCombo->setToolTip(Tr("AuxOutputs.Dock.Snapshots.Tooltip"));
 	snapshotCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	snapshotRecallButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Recall"), this);
-	snapshotSaveButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Save"), this);
-	snapshotRenameButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Rename"), this);
-	snapshotDeleteButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Delete"), this);
+	// QPushButton con menu: disegna la freccia accanto al testo (QToolButton la sovrappone)
+	snapshotMenuButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Manage"), this);
+	snapshotMenuButton->setToolTip(Tr("AuxOutputs.Dock.Snapshot.ManageTooltip"));
+	auto *snapMenu = new QMenu(snapshotMenuButton);
+	QAction *saveNew = snapMenu->addAction(Tr("AuxOutputs.Dock.Snapshot.SaveNew"));
+	snapshotUpdateAction = snapMenu->addAction(QString());
+	snapMenu->addSeparator();
+	snapshotRenameAction = snapMenu->addAction(QString());
+	snapshotDeleteAction = snapMenu->addAction(QString());
+	snapshotMenuButton->setMenu(snapMenu);
+	connect(snapMenu, &QMenu::aboutToShow, this, &AuxDock::UpdateSnapshotMenu);
+	connect(saveNew, &QAction::triggered, this, &AuxDock::OnSnapshotSaveClicked);
+	connect(snapshotUpdateAction, &QAction::triggered, this, &AuxDock::OnSnapshotUpdateClicked);
+	connect(snapshotRenameAction, &QAction::triggered, this, &AuxDock::OnSnapshotRenameClicked);
+	connect(snapshotDeleteAction, &QAction::triggered, this, &AuxDock::OnSnapshotDeleteClicked);
 	snapRow->addWidget(snapshotCombo, 1);
 	snapRow->addWidget(snapshotRecallButton);
-	snapRow->addWidget(snapshotSaveButton);
-	snapRow->addWidget(snapshotRenameButton);
-	snapRow->addWidget(snapshotDeleteButton);
+	snapRow->addWidget(snapshotMenuButton);
 	lay->addLayout(snapRow);
 	connect(snapshotRecallButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotRecallClicked);
-	connect(snapshotSaveButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotSaveClicked);
-	connect(snapshotRenameButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotRenameClicked);
-	connect(snapshotDeleteButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotDeleteClicked);
 	UpdateSnapshotControls();
 	connect(thumbRefreshCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
 		&AuxDock::OnThumbRefreshChanged);
@@ -922,8 +930,21 @@ void AuxDock::UpdateSnapshotControls()
 	}
 	snapshotCombo->setEnabled(!snapshots.isEmpty());
 	snapshotRecallButton->setEnabled(!snapshots.isEmpty());
-	snapshotRenameButton->setEnabled(!snapshots.isEmpty());
-	snapshotDeleteButton->setEnabled(!snapshots.isEmpty());
+	UpdateSnapshotMenu();
+}
+
+// Le voci del menu riportano il nome dello snapshot scelto nell'elenco, così è chiaro su quale agiscono
+void AuxDock::UpdateSnapshotMenu()
+{
+	QString name = snapshotCombo->currentData().toString();
+	bool has = !name.isEmpty();
+	QString shown = has ? name : QStringLiteral("…");
+	snapshotUpdateAction->setText(Tr("AuxOutputs.Dock.Snapshot.Update").arg(shown));
+	snapshotRenameAction->setText(Tr("AuxOutputs.Dock.Snapshot.RenameItem").arg(shown));
+	snapshotDeleteAction->setText(Tr("AuxOutputs.Dock.Snapshot.DeleteItem").arg(shown));
+	snapshotUpdateAction->setEnabled(has);
+	snapshotRenameAction->setEnabled(has);
+	snapshotDeleteAction->setEnabled(has);
 }
 
 void AuxDock::OnSnapshotRecallClicked()
@@ -935,9 +956,11 @@ void AuxDock::OnSnapshotRecallClicked()
 
 void AuxDock::OnSnapshotSaveClicked()
 {
-	QString current = snapshotCombo->currentData().toString();
-	QString suggested = current.isEmpty() ? Tr("AuxOutputs.Dock.Snapshot.DefaultName").arg(snapshots.size() + 1)
-					      : current;
+	// Nome libero proposto: "Snapshot N" con il primo numero non ancora usato
+	int n = snapshots.size() + 1;
+	while (FindSnapshot(Tr("AuxOutputs.Dock.Snapshot.DefaultName").arg(n)) >= 0)
+		n++;
+	QString suggested = Tr("AuxOutputs.Dock.Snapshot.DefaultName").arg(n);
 	bool ok = false;
 	QString name = QInputDialog::getText(this, Tr("AuxOutputs.Dock.Snapshot.SaveTitle"),
 					     Tr("AuxOutputs.Dock.Snapshot.SavePrompt"), QLineEdit::Normal, suggested,
@@ -982,4 +1005,15 @@ void AuxDock::OnSnapshotRenameClicked()
 		return;
 	}
 	snapshotCombo->setCurrentIndex(snapshotCombo->findData(newName));
+}
+
+void AuxDock::OnSnapshotUpdateClicked()
+{
+	QString name = snapshotCombo->currentData().toString();
+	if (name.isEmpty())
+		return;
+	if (QMessageBox::question(this, Tr("AuxOutputs.Dock.Snapshot.SaveTitle"),
+				  Tr("AuxOutputs.Dock.Snapshot.Overwrite").arg(name)) != QMessageBox::Yes)
+		return;
+	SaveSnapshot(name);
 }

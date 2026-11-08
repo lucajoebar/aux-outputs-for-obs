@@ -19,6 +19,8 @@ class QComboBox;
 class QLabel;
 class QMouseEvent;
 class QPushButton;
+class QMenu;
+class QAction;
 class QScreen;
 class QVBoxLayout;
 
@@ -74,6 +76,7 @@ private slots:
 	void OnSnapshotSaveClicked();
 	void OnSnapshotDeleteClicked();
 	void OnSnapshotRenameClicked();
+	void OnSnapshotUpdateClicked();
 	void OnScreenAdded(QScreen *s);
 	void OnScreenRemoved(QScreen *s);
 
@@ -112,9 +115,12 @@ private:
 	QString lastSnapshot; // ultimo snapshot richiamato o salvato
 	QComboBox *snapshotCombo = nullptr;
 	QPushButton *snapshotRecallButton = nullptr;
-	QPushButton *snapshotSaveButton = nullptr;
-	QPushButton *snapshotDeleteButton = nullptr;
-	QPushButton *snapshotRenameButton = nullptr;
+	// Menu "Gestisci": tiene la riga corta, fuori resta solo Richiama (quello che si usa in diretta)
+	QPushButton *snapshotMenuButton = nullptr;
+	QAction *snapshotUpdateAction = nullptr;
+	QAction *snapshotRenameAction = nullptr;
+	QAction *snapshotDeleteAction = nullptr;
+	void UpdateSnapshotMenu();
 	QComboBox *thumbRefreshCombo = nullptr;
 	AuxThumbRefresh thumbRefresh = AuxThumbRefresh::Hz1; // predefinito: 1 Hz
 	bool firstLoad = true;                               // primo caricamento all'avvio di OBS
