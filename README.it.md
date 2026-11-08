@@ -19,7 +19,7 @@ Il pannello **Aux Outputs** contiene una barra per ogni monitor realmente colleg
 - Il numero di barre **segue i monitor in tempo reale**: se colleghi o scolleghi un proiettore, il pannello si aggiorna da solo dopo circa mezzo secondo.
 
 ### Cosa contiene ogni barra
-- **Thumbnail** a sinistra, con le proporzioni reali del monitor. Il bordo è grigio quando l'uscita è spenta e **rosso quando è in onda**. Il thumbnail mostra sempre la sorgente scelta, anche a uscita spenta, così puoi controllarla prima di mandarla. La frequenza con cui si aggiorna dipende dal selettore *Anteprime* del pannello (vedi sotto).
+- **Thumbnail** a sinistra, con le proporzioni reali del monitor. Il bordo è grigio quando l'uscita è spenta, **rosso quando è in onda** e **giallo durante la schermata di identificazione**. Il thumbnail mostra sempre la sorgente scelta, anche a uscita spenta, così puoi controllarla prima di mandarla. La frequenza con cui si aggiorna dipende dal selettore *Anteprime* del pannello (vedi sotto).
 - **Titolo**: nome dell'uscita, nome e risoluzione del monitor (per esempio `AUX 2 · DELL U2723QE (3840×2160)`).
 - **Menu della sorgente**, con queste voci:
   - *Nero*
@@ -32,6 +32,8 @@ Il pannello **Aux Outputs** contiene una barra per ogni monitor realmente colleg
   - *Riempi (Fill)*: copre tutto lo schermo mantenendo le proporzioni, tagliando gli eccessi
   - *Estendi (Stretch)*: occupa tutto lo schermo deformando l'immagine
   - *1:1 Centro*: risoluzione nativa al centro, senza scala
+- **Pulsante ID**: mostra su quell'uscita la schermata di identificazione e test (vedi sotto).
+- **Pulsante con il lucchetto**: blocca l'uscita (vedi sotto).
 - **Interruttore OFF / ON AIR**: apre o chiude l'uscita sul monitor.
 
 Cambiare sorgente o modalità di scala si applica **subito**, anche con l'uscita in onda.
@@ -55,20 +57,48 @@ Quando un aux è ON AIR, il plugin apre una finestra senza bordi che copre esatt
 ### Rinominare le uscite
 **Doppio clic** su una barra per darle un nome (per esempio *Palco*, *Sala*, *Regia*). Lasciando il campo vuoto torna il nome predefinito `AUX n`. Il nome resta associato al monitor.
 
+### Identificazione e schermata di test
+Il pulsante **ID** di una barra, oppure **Identifica tutte le uscite** in cima al pannello, sostituisce l'immagine con una schermata di test disegnata alla risoluzione nativa del monitor:
+
+- il numero dell'uscita in grande (`AUX 2`), il suo nome, il nome e la risoluzione del monitor, così vedi subito quale cavo va dove;
+- una griglia, un bordo di 1 pixel con gli angoli marcati (devono vedersi tutti e quattro), un cerchio e una croce al centro per scoprire deformazioni e decentramenti, e le barre colore al 75%.
+
+Un'uscita **spenta** si apre solo per il test e si richiude quando lo togli; un'uscita in onda torna alla sua sorgente. Spegnere l'uscita, o premere Esc sulla sua finestra, toglie anche il test.
+
+### Bloccare un'uscita
+Il **lucchetto** blocca un'uscita durante lo spettacolo: menu, scala, ID e ON AIR si disattivano, e Companion, snapshot, hotkey, *spegni tutte* e *identifica tutte* non la toccano. Un altro clic sul lucchetto la sblocca. Il blocco viene salvato nella scene collection.
+
+### Snapshot
+Uno **snapshot** registra con un nome lo stato di tutte le uscite (sorgente, modalità di scala, accesa o spenta), così un'intera configurazione si richiama con un clic, un tasto di Companion o una hotkey. La riga in cima al pannello ha l'elenco e i pulsanti **Richiama**, **Salva…** ed **Elimina**.
+
+- Gli snapshot sono salvati nella **scene collection**, come il resto della configurazione.
+- Un pallino (●) nell'elenco indica lo snapshot che corrisponde allo stato attuale delle uscite; sparisce appena cambi qualcosa a mano.
+- Al richiamo **le uscite bloccate vengono saltate**. Un'uscita con il monitor scollegato riceve lo stato quando il monitor torna. Se una scena o fonte dello snapshot non esiste più, quell'uscita va a nero (una riga nel log di OBS lo segnala).
+- Salvando con un nome già usato, lo snapshot viene sostituito dopo una conferma.
+
+### Hotkey
+In *Impostazioni > Tasti di scelta rapida* il plugin aggiunge, sotto *Aux Outputs*:
+
+- **AUX 1–8**: in onda / spenta, e identificazione
+- **Spegni tutte le uscite** e **Identifica tutte le uscite**
+- **Richiama snapshot 1–10**, nell'ordine dell'elenco
+
+Le uscite bloccate sono rispettate. Le combinazioni di tasti valgono per tutte le scene collection.
+
 ### Riconnessione dei monitor
 - Se scolleghi un monitor con l'uscita accesa, l'uscita si spegne subito, senza fermare OBS.
 - Quando lo ricolleghi, la barra ricompare con la stessa sorgente e modalità di scala e **l'uscita si riaccende da sola** se era in onda.
 - I monitor sono riconosciuti per nome e numero di serie, quindi la configurazione resta valida anche se cambi porta o cavo.
 
 ### Salvataggio
-Tutto viene salvato **nella scene collection** attiva: sorgente di ogni uscita, nome, modalità di scala, stato acceso e le due opzioni del pannello. Ogni collection ha quindi la sua configurazione aux.
+Tutto viene salvato **nella scene collection** attiva: sorgente di ogni uscita, nome, modalità di scala, stato acceso e blocco, gli snapshot e le opzioni del pannello. Ogni collection ha quindi la sua configurazione aux. Solo le combinazioni delle hotkey sono comuni a tutte le collection.
 
 - **Cambio di collection:** tornando a una collection, le uscite che erano accese si riaccendono.
 - **Avvio di OBS:** di default le uscite partono **spente**, per evitare finestre a sorpresa sui proiettori. La casella *Attiva le uscite all'avvio di OBS* le riaccende all'avvio com'erano alla chiusura.
 - **Sorgente eliminata o rinominata:** se elimini la scena o la fonte assegnata, l'uscita torna a nero. Se la rinomini, l'uscita la segue.
 
 ### Controllo remoto (Companion)
-Il plugin si può pilotare da **Bitfocus Companion**, Stream Deck o qualsiasi client WebSocket tramite obs-websocket, integrato in OBS: scegliere la sorgente di ogni uscita, accenderle e spegnerle, cambiare la modalità di scala, leggere lo stato e ricevere un evento a ogni cambiamento. È disponibile un modulo Companion già pronto. Vedi [COMPANION.it.md](COMPANION.it.md).
+Il plugin si può pilotare da **Bitfocus Companion**, Stream Deck o qualsiasi client WebSocket tramite obs-websocket, integrato in OBS: scegliere la sorgente di ogni uscita, accenderle e spegnerle, cambiare la modalità di scala, mostrare la schermata di identificazione, bloccare le uscite, salvare e richiamare snapshot, leggere lo stato e ricevere un evento a ogni cambiamento. È disponibile un modulo Companion già pronto. Vedi [COMPANION.it.md](COMPANION.it.md).
 
 ---
 
@@ -93,9 +123,11 @@ Riavvia OBS e apri il pannello da **Visualizza > Pannelli > Aux Outputs** (in in
 
 ## Come si usa
 1. Collega i proiettori e apri **Aux Outputs**.
-2. Scegli una sorgente nel menu di ogni barra e controllala nel thumbnail.
-3. Premi **OFF** per portare l'uscita in onda sul monitor.
-4. Cambia sorgente quando vuoi: l'uscita si aggiorna all'istante.
+2. Premi **Identifica tutte le uscite** per vedere quale proiettore è quale e controllare inquadratura e bordi; premilo di nuovo per finire.
+3. Scegli una sorgente nel menu di ogni barra e controllala nel thumbnail.
+4. Premi **OFF** per portare l'uscita in onda sul monitor.
+5. Cambia sorgente quando vuoi: l'uscita si aggiorna all'istante.
+6. Salva come **snapshot** le configurazioni che ti servono e blocca le uscite che non devono cambiare durante lo spettacolo.
 
 ---
 
@@ -108,7 +140,7 @@ Riavvia OBS e apri il pannello da **Visualizza > Pannelli > Aux Outputs** (in in
 - **Installer non firmati**, come descritto sopra.
 
 ## Idee per il futuro
-Preview e Take per ogni aux, transizioni per aux, tasti rapidi (nero, freeze, copia Program), e hotkey di OBS.
+Preview e Take per ogni aux, transizioni per aux e freeze; una regione del canvas per ogni uscita (per esempio un canvas largo diviso su due proiettori); anteprime sui tasti di Companion.
 
 ---
 
@@ -117,6 +149,7 @@ Preview e Take per ogni aux, transizioni per aux, tasti rapidi (nero, freeze, co
 - **Non vedo nessuna barra:** hai un solo monitor, oppure gli altri non sono riconosciuti dal sistema. Spunta *Includi il monitor su cui si trova OBS* per provare.
 - **L'uscita è nera:** la sorgente scelta non esiste più o non ha ancora video. Riseleziona la sorgente dal menu.
 - **Un'uscita non si riaccende all'avvio:** attiva *Attiva le uscite all'avvio di OBS*.
+- **Un'uscita ignora Companion, snapshot o hotkey:** è bloccata; sbloccala con il lucchetto.
 - **OBS si chiude da solo:** invia il file di log più recente (*Aiuto > File di log > Mostra file di log*).
 
 ---
@@ -132,12 +165,16 @@ cmake --install build_x64 --config RelWithDebInfo --prefix release/RelWithDebInf
 
 Su Windows serve Visual Studio 2022 con il carico di lavoro C++; su macOS serve Xcode. Le dipendenze (OBS e Qt) vengono scaricate in automatico alla prima configurazione.
 
-In alternativa, GitHub Actions compila tutto: a ogni commit sul branch `main` produce l'installer Windows e il pacchetto macOS, e un tag `v…` (per esempio `v0.3.0`) li allega a una release. La versione del tag deve coincidere con `version` in `buildspec.json`.
+In alternativa, GitHub Actions compila tutto: a ogni commit sul branch `main` produce l'installer Windows e il pacchetto macOS, e un tag `v…` (per esempio `v0.8.0`) li allega a una release stabile. Lanciando il workflow a mano con *Pubblica* si crea una pre-release, oppure una release stabile spuntando *Stabile*. La versione deve coincidere con `version` in `buildspec.json`.
 
 ## Struttura del codice
 - `src/plugin-main.cpp`: punto di ingresso del modulo, eventi di OBS e salvataggio nella scene collection
-- `src/aux_dock.*`: il pannello, le barre e la gestione dei monitor
+- `src/aux_dock.*`: il pannello, la gestione dei monitor, gli snapshot, il salvataggio e le funzioni del controllo remoto
+- `src/aux_bar.*`: una barra del pannello (sorgente, scala, identificazione, blocco, in onda)
 - `src/aux_output.*`: la finestra di uscita, il thumbnail e il rendering con le modalità di scala
+- `src/aux_pattern.*`: la schermata di identificazione e test
+- `src/aux_hotkeys.*`: le hotkey di OBS
+- `src/aux_common.*`: funzioni comuni (testi, elenchi delle sorgenti)
 - `src/aux_websocket.*`: controllo remoto tramite obs-websocket (vendor `obs-aux-outputs`); `src/obs-websocket-api.h` è l'header ufficiale di obs-websocket
 - `data/locale/*.ini`: i testi dell'interfaccia (`en-US.ini` è la base e il ripiego, `it-IT.ini` la traduzione italiana)
 

@@ -19,7 +19,7 @@ The **Aux Outputs** dock contains one bar for every monitor that is actually con
 - The number of bars **follows your monitors in real time**: if you plug in or unplug a projector, the dock updates by itself after about half a second.
 
 ### What each bar contains
-- **Thumbnail** on the left, with the monitor's real aspect ratio. Its border is grey when the output is off and **red when it is on air**. The thumbnail always shows the selected source, even when the output is off, so you can check it before sending it out. How often it is redrawn is set by the dock's *Thumbnails* selector (see below).
+- **Thumbnail** on the left, with the monitor's real aspect ratio. Its border is grey when the output is off, **red when it is on air** and **yellow while the identify screen is shown**. The thumbnail always shows the selected source, even when the output is off, so you can check it before sending it out. How often it is redrawn is set by the dock's *Thumbnails* selector (see below).
 - **Title**: the output's name plus the monitor's name and resolution (for example `AUX 2 · DELL U2723QE (3840×2160)`).
 - **Source menu**, with these entries:
   - *Black*
@@ -32,6 +32,8 @@ The **Aux Outputs** dock contains one bar for every monitor that is actually con
   - *Fill*: covers the whole screen keeping the aspect ratio, cropping the excess
   - *Stretch*: fills the whole screen by distorting the picture
   - *1:1 Center*: native resolution in the middle, no scaling
+- **ID button**: shows the identify and test screen on that output (see below).
+- **Lock button** (padlock): locks the output (see below).
 - **OFF / ON AIR switch**: opens or closes the output on the monitor.
 
 Changing the source or the scale mode takes effect **immediately**, even while the output is on air.
@@ -55,20 +57,48 @@ When an aux is ON AIR, the plugin opens a borderless window that covers exactly 
 ### Renaming outputs
 **Double-click** a bar to give it a name (for example *Stage*, *Hall*, *Control room*). Leaving the field empty restores the default `AUX n` name. The name stays attached to the monitor.
 
+### Identify and test screen
+The **ID** button of a bar, or **Identify all outputs** at the top of the dock, replaces the picture with a test screen drawn at the monitor's native resolution:
+
+- the output number in large type (`AUX 2`), its name and the monitor's name and resolution, so you see at once which cable goes where;
+- a grid, a 1-pixel border with marked corners (all four must be visible on the screen), a centre circle and cross to spot distortion and offsets, and 75% color bars.
+
+An output that is **off** opens only for the test and closes again when the test is removed; an output that is on air goes back to its source. Turning the output off, or pressing Esc on it, also removes the test.
+
+### Locking an output
+The **padlock** locks an output during a show: its menu, scale, ID and ON AIR controls are disabled, and Companion, snapshots, hotkeys, *all outputs off* and *identify all* leave it untouched. Click the padlock again to unlock it. The lock is saved in the scene collection.
+
+### Snapshots
+A **snapshot** stores the state of every output (source, scale mode, on or off) under a name, so a whole setup can be restored with one click, one Companion button or one hotkey. The row at the top of the dock has the list and the **Recall**, **Save…** and **Delete** buttons.
+
+- Snapshots are saved in the **scene collection**, like the rest of the setup.
+- A dot (●) in the list marks the snapshot that matches the current state of the outputs; it disappears as soon as something is changed by hand.
+- When recalling, **locked outputs are skipped**. An output whose monitor is unplugged gets the state when the monitor comes back. If a scene or source of the snapshot no longer exists, that output goes to black (a line in the OBS log says so).
+- Saving with an existing name replaces that snapshot, after asking.
+
+### Hotkeys
+In *Settings > Hotkeys* the plugin adds, under *Aux Outputs*:
+
+- **AUX 1–8**: on air / off, and identify
+- **All outputs off** and **Identify all outputs**
+- **Recall snapshot 1–10**, in the order of the list
+
+Locked outputs are respected. The key combinations are the same for every scene collection.
+
 ### Reconnecting monitors
 - If you unplug a monitor while its output is on, the output switches off immediately without affecting OBS.
 - When you plug it back in, the bar reappears with the same source and scale mode, and **the output turns itself back on** if it was on air.
 - Monitors are recognized by name and serial number, so the setup stays valid even if you change port or cable.
 
 ### Saving
-Everything is saved **inside the active scene collection**: each output's source, name, scale mode, on/off state, and the two dock options. Each collection therefore has its own aux setup.
+Everything is saved **inside the active scene collection**: each output's source, name, scale mode, on/off state and lock, the snapshots, and the dock options. Each collection therefore has its own aux setup. Only the hotkey combinations are shared by all collections.
 
 - **Switching collection:** when you come back to a collection, the outputs that were on turn on again.
 - **OBS startup:** by default the outputs start **off**, to avoid windows appearing on projectors by surprise. The checkbox *Turn outputs on when OBS starts* turns them on at startup as they were when you closed OBS.
 - **Deleted or renamed source:** if you delete the assigned scene or source, the output goes to black. If you rename it, the output follows it.
 
 ### Remote control (Companion)
-The plugin can be driven from **Bitfocus Companion**, Stream Deck or any WebSocket client through obs-websocket, which is built into OBS: choose the source of each output, turn outputs on or off, change the scale mode, read the state, and receive an event whenever something changes. A ready-made Companion module is available. See [COMPANION.md](COMPANION.md).
+The plugin can be driven from **Bitfocus Companion**, Stream Deck or any WebSocket client through obs-websocket, which is built into OBS: choose the source of each output, turn outputs on or off, change the scale mode, show the identify screen, lock outputs, save and recall snapshots, read the state, and receive an event whenever something changes. A ready-made Companion module is available. See [COMPANION.md](COMPANION.md).
 
 ---
 
@@ -93,9 +123,11 @@ Restart OBS and open the dock from **View > Docks > Aux Outputs**.
 
 ## How to use it
 1. Connect your projectors and open **Aux Outputs**.
-2. Pick a source in each bar's menu and check it in the thumbnail.
-3. Press **OFF** to put the output on air on the monitor.
-4. Change the source whenever you like: the output updates instantly.
+2. Press **Identify all outputs** to see which projector is which and check framing and edges; press it again to finish.
+3. Pick a source in each bar's menu and check it in the thumbnail.
+4. Press **OFF** to put the output on air on the monitor.
+5. Change the source whenever you like: the output updates instantly.
+6. Save the setups you need as **snapshots**, and lock the outputs that must not change during the show.
 
 ---
 
@@ -108,7 +140,7 @@ Restart OBS and open the dock from **View > Docks > Aux Outputs**.
 - **Unsigned installers**, as described above.
 
 ## Ideas for the future
-Preview and Take for each aux, per-aux transitions, quick buttons (black, freeze, copy Program), and OBS hotkeys.
+Preview and Take for each aux, per-aux transitions and freeze; a region of the canvas per output (for example one wide canvas split across two projectors); thumbnails on Companion buttons.
 
 ---
 
@@ -117,6 +149,7 @@ Preview and Take for each aux, per-aux transitions, quick buttons (black, freeze
 - **I can't see any bar:** you have a single monitor, or the others are not recognized by the system. Tick *Include the monitor OBS is on* to try it out.
 - **The output is black:** the selected source no longer exists or has no video yet. Pick the source again from the menu.
 - **An output doesn't turn on at startup:** enable *Turn outputs on when OBS starts*.
+- **An output ignores Companion, snapshots or hotkeys:** it is locked; unlock it with the padlock.
 - **OBS crashes:** send the most recent log file (*Help > Log Files > Show Log Files*).
 
 ---
@@ -132,12 +165,16 @@ cmake --install build_x64 --config RelWithDebInfo --prefix release/RelWithDebInf
 
 On Windows you need Visual Studio 2022 with the C++ workload; on macOS you need Xcode. The dependencies (OBS and Qt) are downloaded automatically on the first configure.
 
-Alternatively, GitHub Actions builds everything: every commit on the `main` branch produces the Windows installer and the macOS package, and a `v…` tag (for example `v0.3.0`) attaches them to a release. The tag's version must match `version` in `buildspec.json`.
+Alternatively, GitHub Actions builds everything: every commit on the `main` branch produces the Windows installer and the macOS package, and a `v…` tag (for example `v0.8.0`) attaches them to a stable release. Running the workflow by hand with *Publish* creates a pre-release, or a stable release with *Stable*. The version must match `version` in `buildspec.json`.
 
 ## Code layout
 - `src/plugin-main.cpp`: module entry point, OBS events and saving into the scene collection
-- `src/aux_dock.*`: the dock, the bars and monitor handling
+- `src/aux_dock.*`: the dock, monitor handling, snapshots, saving and the remote-control functions
+- `src/aux_bar.*`: one bar of the dock (source, scale, identify, lock, on air)
 - `src/aux_output.*`: the output window, the thumbnail and rendering with the scale modes
+- `src/aux_pattern.*`: the identify and test screen
+- `src/aux_hotkeys.*`: OBS hotkeys
+- `src/aux_common.*`: shared helpers (texts, source lists)
 - `src/aux_websocket.*`: remote control through obs-websocket (vendor `obs-aux-outputs`); `src/obs-websocket-api.h` is the official obs-websocket header
 - `data/locale/*.ini`: interface texts (`en-US.ini` is the base and fallback, `it-IT.ini` is the Italian translation)
 
