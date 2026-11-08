@@ -4,7 +4,7 @@
 
 Plugin per OBS Studio che trasforma ogni monitor o proiettore collegato al computer in un'**uscita aux indipendente**, come le uscite aux di un mixer video. Per ogni uscita scegli cosa mostrare (una scena, una singola fonte, il Program o il Preview di OBS) senza passare dai proiettori nativi di OBS e senza toccare ciò che sta andando in onda.
 
-Funziona su **Windows** e **macOS**. Richiede OBS Studio **30 o superiore** (sviluppato e compilato contro OBS 31.1.1).
+Funziona su **Windows** e **macOS**. Richiede OBS Studio **33.0 o superiore**: è compilato con OBS 33.0.1, e OBS rifiuta i plugin compilati per una versione più nuova della propria.
 
 > **Lingua dell'interfaccia:** il plugin segue la lingua di OBS. Sono incluse inglese e italiano; per ogni altra lingua si usa l'inglese. Le traduzioni sono semplici file `.ini` in `data/locale`: aggiungere una lingua significa tradurre un solo file.
 
@@ -68,7 +68,7 @@ Tutto viene salvato **nella scene collection** attiva: sorgente di ogni uscita, 
 - **Sorgente eliminata o rinominata:** se elimini la scena o la fonte assegnata, l'uscita torna a nero. Se la rinomini, l'uscita la segue.
 
 ### Controllo remoto (Companion)
-Il plugin si può pilotare da **Bitfocus Companion**, Stream Deck o qualsiasi client WebSocket tramite obs-websocket (OBS 28 o successivo): scegliere la sorgente di ogni uscita, accenderle e spegnerle, cambiare la modalità di scala, leggere lo stato e ricevere un evento a ogni cambiamento. È disponibile un modulo Companion già pronto. Vedi [COMPANION.it.md](COMPANION.it.md).
+Il plugin si può pilotare da **Bitfocus Companion**, Stream Deck o qualsiasi client WebSocket tramite obs-websocket, integrato in OBS: scegliere la sorgente di ogni uscita, accenderle e spegnerle, cambiare la modalità di scala, leggere lo stato e ricevere un evento a ogni cambiamento. È disponibile un modulo Companion già pronto. Vedi [COMPANION.it.md](COMPANION.it.md).
 
 ---
 
@@ -113,7 +113,7 @@ Preview e Take per ogni aux, transizioni per aux, tasti rapidi (nero, freeze, co
 ---
 
 ## Problemi comuni
-- **Non vedo il pannello:** riavvia OBS e controlla *Visualizza > Pannelli*. Se manca, verifica che OBS sia alla versione 30 o successiva.
+- **Non vedo il pannello:** riavvia OBS e controlla *Visualizza > Pannelli*. Se manca, verifica che OBS sia alla versione 33.0 o successiva. Se OBS è troppo vecchio per il plugin, nel log compare `compiled with newer libobs`.
 - **Non vedo nessuna barra:** hai un solo monitor, oppure gli altri non sono riconosciuti dal sistema. Spunta *Includi il monitor su cui si trova OBS* per provare.
 - **L'uscita è nera:** la sorgente scelta non esiste più o non ha ancora video. Riseleziona la sorgente dal menu.
 - **Un'uscita non si riaccende all'avvio:** attiva *Attiva le uscite all'avvio di OBS*.

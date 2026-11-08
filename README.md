@@ -4,7 +4,7 @@
 
 An OBS Studio plugin that turns every monitor or projector connected to your computer into an **independent aux output**, like the aux outputs of a video mixer. For each output you choose what to show (a scene, a single source, or OBS's Program or Preview) without using OBS's built-in projectors and without touching what is currently on air.
 
-Works on **Windows** and **macOS**. Requires OBS Studio **30 or later** (developed and built against OBS 31.1.1).
+Works on **Windows** and **macOS**. Requires OBS Studio **33.0 or later**: it is built against OBS 33.0.1, and OBS refuses plugins built for a newer version than its own.
 
 > **Interface language:** the plugin follows OBS's language. English and Italian are included; any other language falls back to English. Translations are plain `.ini` files in `data/locale`, so adding a language is just a matter of translating one file.
 
@@ -68,7 +68,7 @@ Everything is saved **inside the active scene collection**: each output's source
 - **Deleted or renamed source:** if you delete the assigned scene or source, the output goes to black. If you rename it, the output follows it.
 
 ### Remote control (Companion)
-The plugin can be driven from **Bitfocus Companion**, Stream Deck or any WebSocket client through obs-websocket (OBS 28 or later): choose the source of each output, turn outputs on or off, change the scale mode, read the state, and receive an event whenever something changes. A ready-made Companion module is available. See [COMPANION.md](COMPANION.md).
+The plugin can be driven from **Bitfocus Companion**, Stream Deck or any WebSocket client through obs-websocket, which is built into OBS: choose the source of each output, turn outputs on or off, change the scale mode, read the state, and receive an event whenever something changes. A ready-made Companion module is available. See [COMPANION.md](COMPANION.md).
 
 ---
 
@@ -113,7 +113,7 @@ Preview and Take for each aux, per-aux transitions, quick buttons (black, freeze
 ---
 
 ## Troubleshooting
-- **I can't see the dock:** restart OBS and check *View > Docks*. If it is missing, make sure OBS is version 30 or later.
+- **I can't see the dock:** restart OBS and check *View > Docks*. If it is missing, make sure OBS is version 33.0 or later. The OBS log says `compiled with newer libobs` when OBS is too old for the plugin.
 - **I can't see any bar:** you have a single monitor, or the others are not recognized by the system. Tick *Include the monitor OBS is on* to try it out.
 - **The output is black:** the selected source no longer exists or has no video yet. Pick the source again from the menu.
 - **An output doesn't turn on at startup:** enable *Turn outputs on when OBS starts*.
