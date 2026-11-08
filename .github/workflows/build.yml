@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Pubblica una pre-release (beta) con gli installer"
+        description: "Pubblica una release con gli installer"
+        type: boolean
+        default: false
+      stable:
+        description: "Release stabile (se non spuntato: pre-release/beta). Un tag v* pubblica sempre una stabile."
         type: boolean
         default: false
       notes:
@@ -125,20 +129,33 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: '*-installer'
 
-      - name: Pubblica la pre-release con gli installer
+      - name: Pubblica la release con gli installer
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.tag.outputs.tag }}
           VER: ${{ steps.tag.outputs.version }}
           NOTES: ${{ inputs.notes }}
+          STABLE_INPUT: ${{ inputs.stable }}
         run: |
-          FILES=$(ls dist/windows-installer/*.exe dist/macos-installer/*.pkg)
-          echo "$FILES"
-          DEFAULT_NOTES="Beta $VER. Gli installer non sono firmati: su Windows usa 'Maggiori informazioni' e poi 'Esegui comunque', su macOS tasto destro sul .pkg e 'Apri'. Vedi il README."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" $FILES --clobber
+          mapfile -t FILES < <(find dist -type f \( -name '*.exe' -o -name '*.pkg' \) | sort)
+          printf '%s\n' "${FILES[@]}"
+          if [ "${#FILES[@]}" -ne 2 ]; then
+            echo "Attesi 2 installer (Windows e macOS), trovati ${#FILES[@]}"
+            exit 1
+          fi
+          INSTALL="Gli installer non sono firmati: su Windows usa 'Maggiori informazioni' e poi 'Esegui comunque', su macOS tasto destro sul .pkg e 'Apri'. Vedi il README."
+          if [[ "$GITHUB_REF" == refs/tags/v* ]] || [ "$STABLE_INPUT" = "true" ]; then
+            KIND=(--latest)
+            DEFAULT_NOTES="Versione $VER. $INSTALL"
           else
-            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --title "$TAG" --prerelease --notes "${NOTES:-$DEFAULT_NOTES}"
+            KIND=(--prerelease)
+            DEFAULT_NOTES="Beta $VER. $INSTALL"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" --target "$GITHUB_SHA" --title "$TAG" "${KIND[@]}" --notes "${NOTES:-$DEFAULT_NOTES}"
           fi
