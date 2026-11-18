@@ -46,7 +46,7 @@ A single selector at the top of the dock, **Thumbnails**, sets how often all the
 - *Static*: redrawn only when something changes (source, scale mode, resizing). Lowest cost.
 - *1 Hz*: once per second (**default**). Enough to confirm you selected the right thing.
 - *5 Hz*: five times per second.
-- *Real-time*: every OBS frame. The most GPU-hungry option, with one extra scene render per thumbnail per frame.
+- *Real-time*: about 30 times per second. The most demanding option, with one extra scene render and a small GPU readback per thumbnail per update.
 
 The red/grey border always updates instantly, whatever the rate. The setting is saved in the scene collection. It only affects the thumbnails: the output windows on the monitors always run in real time.
 
