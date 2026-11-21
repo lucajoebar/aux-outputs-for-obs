@@ -3,12 +3,15 @@
 
 #include <QCloseEvent>
 #include <QKeyEvent>
+#include <QPainter>
 #include <QResizeEvent>
 #include <QScreen>
 #include <QWindow>
 #include <graphics/graphics.h>
+#include <graphics/vec4.h>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 void AuxRenderSource(obs_source_t *source, AuxScaleMode mode, uint32_t cx, uint32_t cy)
 {
@@ -248,116 +251,141 @@ void AuxOutput::ShowOnScreen(QScreen *screen)
 
 AuxThumbnail::AuxThumbnail(QWidget *parent) : QWidget(parent)
 {
-	setAttribute(Qt::WA_NativeWindow);
-	setAttribute(Qt::WA_PaintOnScreen);
-	setAttribute(Qt::WA_NoSystemBackground);
-	setAttribute(Qt::WA_DontCreateNativeAncestors);
 	setAttribute(Qt::WA_OpaquePaintEvent);
-	setAttribute(Qt::WA_StaticContents);
 	setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
-	connect(&periodicTimer, &QTimer::timeout, this, &AuxThumbnail::Pulse);
+	connect(&periodicTimer, &QTimer::timeout, this, &AuxThumbnail::Capture);
 
-	// Dopo un impulso il display resta acceso finché non ha disegnato almeno un
-	// frame, poi viene spento: l'ultima immagine presentata resta visibile.
-	settleTimer.setInterval(40);
-	connect(&settleTimer, &QTimer::timeout, this, [this]() {
-		if (!display) {
-			settleTimer.stop();
-			return;
-		}
-		if (drawn.load() || ++settleTries > 25) {
-			settleTimer.stop();
-			if (refresh != AuxThumbRefresh::Realtime)
-				obs_display_set_enabled(display, false);
-		}
-	});
+	coalesceTimer.setSingleShot(true);
+	coalesceTimer.setInterval(0);
+	connect(&coalesceTimer, &QTimer::timeout, this, &AuxThumbnail::Capture);
 
 	lateTimer.setSingleShot(true);
 	lateTimer.setInterval(1200);
-	connect(&lateTimer, &QTimer::timeout, this, [this]() { Pulse(); });
+	connect(&lateTimer, &QTimer::timeout, this, &AuxThumbnail::Capture);
 }
 
 AuxThumbnail::~AuxThumbnail()
 {
-	DestroyDisplay();
+	periodicTimer.stop();
+	lateTimer.stop();
+	coalesceTimer.stop();
+	FreeGraphics();
 	SetSource(nullptr);
 }
 
-void AuxThumbnail::DrawCallback(void *data, uint32_t cx, uint32_t cy)
+void AuxThumbnail::FreeGraphics()
 {
-	auto *self = static_cast<AuxThumbnail *>(data);
-	std::lock_guard<std::mutex> lock(self->mtx);
-	if (self->pattern)
-		AuxRenderTexture(self->pattern, cx, cy);
-	else if (self->source)
-		AuxRenderSource(self->source, self->scaleMode, cx, cy);
-	self->drawn.store(true);
-}
-
-void AuxThumbnail::SetPattern(gs_texture_t *tex)
-{
-	{
-		std::lock_guard<std::mutex> lock(mtx);
-		pattern = tex;
-	}
-	RequestRefresh();
-}
-
-void AuxThumbnail::CreateDisplay()
-{
-	if (display || !isVisible())
+	if (!texrender && !stage)
 		return;
+	obs_enter_graphics();
+	if (texrender)
+		gs_texrender_destroy(texrender);
+	if (stage)
+		gs_stagesurface_destroy(stage);
+	obs_leave_graphics();
+	texrender = nullptr;
+	stage = nullptr;
+	stageCx = stageCy = 0;
+}
+
+// Disegna la scena (o la schermata di test) in una texture e ne legge i pixel.
+void AuxThumbnail::Capture()
+{
+	if (!isVisible() || window()->isMinimized())
+		return;
+
 	qreal dpr = devicePixelRatioF();
-	gs_init_data info = {};
-	info.cx = (uint32_t)std::max((int)std::round(width() * dpr), 1);
-	info.cy = (uint32_t)std::max((int)std::round(height() * dpr), 1);
-	info.format = GS_BGRA;
-	info.zsformat = GS_ZS_NONE;
-#ifdef _WIN32
-	info.window.hwnd = (void *)winId();
-#elif defined(__APPLE__)
-	info.window.view = (id)winId();
-#else
-#error "Linux: da implementare (X11/Wayland)"
-#endif
-	display = obs_display_create(&info, 0xFF181818);
-	if (display) {
-		obs_display_add_draw_callback(display, DrawCallback, this);
-		ApplyRefreshMode();
+	uint32_t cx = (uint32_t)std::max((int)std::round(width() * dpr), 1);
+	uint32_t cy = (uint32_t)std::max((int)std::round(height() * dpr), 1);
+
+	QImage img(cx, cy, QImage::Format_RGB32);
+	if (img.isNull())
+		return;
+	bool ok = false;
+
+	obs_enter_graphics();
+	if (!texrender)
+		texrender = gs_texrender_create(GS_BGRA, GS_ZS_NONE);
+	if (stage && (stageCx != cx || stageCy != cy)) {
+		gs_stagesurface_destroy(stage);
+		stage = nullptr;
+	}
+	if (!stage) {
+		stage = gs_stagesurface_create(cx, cy, GS_BGRA);
+		stageCx = cx;
+		stageCy = cy;
+	}
+	if (texrender && stage) {
+		gs_texrender_reset(texrender);
+		if (gs_texrender_begin(texrender, cx, cy)) {
+			vec4 bg;
+			vec4_set(&bg, 0x18 / 255.0f, 0x18 / 255.0f, 0x18 / 255.0f, 1.0f);
+			gs_clear(GS_CLEAR_COLOR, &bg, 0.0f, 0);
+			gs_ortho(0.0f, (float)cx, 0.0f, (float)cy, -100.0f, 100.0f);
+			gs_blend_state_push();
+			gs_reset_blend_state();
+			if (pattern)
+				AuxRenderTexture(pattern, cx, cy);
+			else if (source)
+				AuxRenderSource(source, scaleMode, cx, cy);
+			gs_blend_state_pop();
+			gs_texrender_end(texrender);
+
+			gs_stage_texture(stage, gs_texrender_get_texture(texrender));
+			uint8_t *data = nullptr;
+			uint32_t linesize = 0;
+			if (gs_stagesurface_map(stage, &data, &linesize)) {
+				size_t rowBytes = std::min<size_t>((size_t)cx * 4, linesize);
+				for (uint32_t y = 0; y < cy; y++)
+					memcpy(img.scanLine((int)y), data + (size_t)y * linesize, rowBytes);
+				gs_stagesurface_unmap(stage);
+				ok = true;
+			}
+		}
+	}
+	obs_leave_graphics();
+
+	if (ok) {
+		img.setDevicePixelRatio(dpr);
+		frame = img;
+		update();
 	}
 }
 
-void AuxThumbnail::DestroyDisplay()
+void AuxThumbnail::paintEvent(QPaintEvent *)
 {
-	periodicTimer.stop();
-	settleTimer.stop();
-	lateTimer.stop();
-	if (!display)
-		return;
-	obs_display_remove_draw_callback(display, DrawCallback, this);
-	obs_display_destroy(display);
-	display = nullptr;
+	QPainter p(this);
+	p.fillRect(rect(), QColor(0x18, 0x18, 0x18));
+	if (!frame.isNull()) {
+		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+		p.drawImage(rect(),
+			    frame); // se la misura è cambiata, l'immagine viene adattata finché non ne arriva una nuova
+	}
 }
 
 void AuxThumbnail::showEvent(QShowEvent *)
 {
-	CreateDisplay();
+	ApplyRefreshMode();
 }
 
 void AuxThumbnail::hideEvent(QHideEvent *)
 {
-	DestroyDisplay();
+	periodicTimer.stop();
+	lateTimer.stop();
+	coalesceTimer.stop();
+	FreeGraphics(); // da nascosto non serve tenere risorse grafiche
 }
 
 void AuxThumbnail::resizeEvent(QResizeEvent *)
 {
-	if (display) {
-		qreal dpr = devicePixelRatioF();
-		obs_display_resize(display, (uint32_t)std::max((int)std::round(width() * dpr), 1),
-				   (uint32_t)std::max((int)std::round(height() * dpr), 1));
-		RequestRefresh(); // il ridimensionamento svuota l'immagine
-	}
+	RequestRefresh();
+}
+
+void AuxThumbnail::SetPattern(gs_texture_t *tex)
+{
+	pattern = tex;
+	RequestRefresh();
 }
 
 void AuxThumbnail::SetSource(obs_source_t *src)
@@ -366,12 +394,8 @@ void AuxThumbnail::SetSource(obs_source_t *src)
 	if (ref)
 		obs_source_inc_showing(ref);
 
-	obs_source_t *old;
-	{
-		std::lock_guard<std::mutex> lock(mtx);
-		old = source;
-		source = ref;
-	}
+	obs_source_t *old = source;
+	source = ref;
 	if (old) {
 		obs_source_dec_showing(old);
 		obs_source_release(old);
@@ -381,10 +405,7 @@ void AuxThumbnail::SetSource(obs_source_t *src)
 
 void AuxThumbnail::SetScaleMode(AuxScaleMode mode)
 {
-	{
-		std::lock_guard<std::mutex> lock(mtx);
-		scaleMode = mode;
-	}
+	scaleMode = mode;
 	RequestRefresh();
 }
 
@@ -397,43 +418,30 @@ void AuxThumbnail::SetRefreshMode(AuxThumbRefresh mode)
 void AuxThumbnail::ApplyRefreshMode()
 {
 	periodicTimer.stop();
-	settleTimer.stop();
 	lateTimer.stop();
-	if (!display)
+	if (!isVisible())
 		return;
 	switch (refresh) {
 	case AuxThumbRefresh::Realtime:
-		obs_display_set_enabled(display, true);
+		periodicTimer.start(33); // circa 30 fps: per una miniatura basta e costa poco
 		break;
 	case AuxThumbRefresh::Static:
-		RequestRefresh();
 		break;
 	case AuxThumbRefresh::Hz1:
 		periodicTimer.start(1000);
-		RequestRefresh();
 		break;
 	case AuxThumbRefresh::Hz5:
 		periodicTimer.start(200);
-		RequestRefresh();
 		break;
 	}
-}
-
-// Accende il display per il tempo di un frame, poi lo spegne (vedi settleTimer).
-void AuxThumbnail::Pulse()
-{
-	if (!display || refresh == AuxThumbRefresh::Realtime)
-		return;
-	drawn.store(false);
-	settleTries = 0;
-	obs_display_set_enabled(display, true);
-	settleTimer.start();
+	RequestRefresh();
 }
 
 void AuxThumbnail::RequestRefresh()
 {
-	if (!display || refresh == AuxThumbRefresh::Realtime)
+	if (!isVisible())
 		return;
-	Pulse();
-	lateTimer.start(); // secondo impulso: cattura anche la fine di una transizione
+	coalesceTimer.start();
+	if (refresh != AuxThumbRefresh::Realtime)
+		lateTimer.start(); // secondo scatto: cattura anche la fine di una transizione
 }

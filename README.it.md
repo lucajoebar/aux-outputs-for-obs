@@ -46,7 +46,7 @@ Un unico selettore in cima al pannello, **Anteprime**, decide ogni quanto vengon
 - *Statiche*: si aggiornano solo quando cambia qualcosa (sorgente, modalità di scala, ridimensionamento). Costo minimo.
 - *1 Hz*: una volta al secondo (**predefinito**). Basta per verificare di aver scelto la cosa giusta.
 - *5 Hz*: cinque volte al secondo.
-- *Tempo reale*: a ogni frame di OBS. È l'opzione più pesante per la GPU, con un render extra della scena per ogni thumbnail a ogni frame.
+- *Tempo reale*: circa 30 volte al secondo. È l'opzione più impegnativa, con un render extra della scena e una piccola lettura dalla GPU per ogni thumbnail a ogni aggiornamento.
 
 Il bordo rosso/grigio si aggiorna sempre subito, qualunque sia la frequenza. L'impostazione è salvata nella scene collection e riguarda solo i thumbnail: le finestre di uscita sui monitor girano sempre in tempo reale.
 
