@@ -1,0 +1,14 @@
+{
+  "display_name": "@PLUGIN_DISPLAY_NAME@",
+  "id": "@MACOS_BUNDLEID@",
+  "version": "@PLUGIN_VERSION@",
+  "name": "@CMAKE_PROJECT_NAME@",
+  "description": "One independent aux video output per connected monitor or projector, like the aux buses of a video mixer.",
+  "urls": {
+    "repository": "@PLUGIN_WEBSITE@",
+    "website": "@PLUGIN_WEBSITE@",
+    "support": "@PLUGIN_WEBSITE@/issues"
+  },
+  "has_banner": false,
+  "has_icon": false
+}
