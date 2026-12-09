@@ -121,8 +121,8 @@ Restart OBS and open the dock from **View > Docks > Aux Outputs**.
 **Upgrading from 0.7 or earlier** (when the plugin was called *OBS Aux Outputs*): the installers remove the old copy (`obs-aux-outputs`) by themselves, and the hotkeys are carried over. Outputs, snapshots and settings are kept, since they live in OBS's scene collection and configuration. If you had installed it by hand, delete the old `obs-aux-outputs` folder or `obs-aux-outputs.plugin` yourself: with both installed, OBS would load the plugin twice.
 
 ### Manually
-- **Windows:** copy the plugin folder to `C:\ProgramData\obs-studio\plugins\aux-outputs-for-obs\` (it contains `bin\64bit\aux-outputs-for-obs.dll`).
-- **macOS:** copy `aux-outputs-for-obs.plugin` to `~/Library/Application Support/obs-studio/plugins/` (the installer puts it in `/Library/Application Support/obs-studio/plugins/`, for all users).
+- **Windows:** copy the plugin folder to `C:\ProgramData\obs-studio\plugins\aux-outputs-for-obs\` (it contains `aux-outputs-for-obs.dll` next to the `data` folder: the layout of OBS 33's Plugin Manager; the older `bin\64bit` layout is shown as *Legacy*).
+- **macOS:** copy `aux-outputs-for-obs.plugin` to `~/Library/Application Support/obs-studio/plugins/` (the same place the installer uses, for the current user).
 
 ---
 

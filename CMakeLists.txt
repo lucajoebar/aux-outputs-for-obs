@@ -40,3 +40,8 @@ target_sources(
 )
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+
+# Metadati per il Plugin Manager di OBS (32+): nome, versione e id. OBS cerca manifest.json nella
+# cartella dati del plugin (data\ su Windows, Contents/Resources nel bundle macOS).
+configure_file(cmake/common/resources/manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
+target_add_resource(${CMAKE_PROJECT_NAME} "${CMAKE_CURRENT_BINARY_DIR}/manifest.json")

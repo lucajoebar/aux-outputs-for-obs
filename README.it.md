@@ -121,8 +121,8 @@ Riavvia OBS e apri il pannello da **Visualizza > Pannelli > Aux Outputs** (in in
 **Aggiornamento dalla 0.7 o precedenti** (quando il plugin si chiamava *OBS Aux Outputs*): gli installer tolgono da soli la vecchia copia (`obs-aux-outputs`) e le scorciatoie da tastiera vengono riprese. Uscite, snapshot e impostazioni restano, perché stanno nella scene collection e nella configurazione di OBS. Se l'avevi installato a mano, cancella tu la vecchia cartella `obs-aux-outputs` o `obs-aux-outputs.plugin`: con entrambi installati OBS caricherebbe il plugin due volte.
 
 ### A mano
-- **Windows:** copia la cartella del plugin in `C:\ProgramData\obs-studio\plugins\aux-outputs-for-obs\` (contiene `bin\64bit\aux-outputs-for-obs.dll`).
-- **macOS:** copia `aux-outputs-for-obs.plugin` in `~/Library/Application Support/obs-studio/plugins/` (l'installer lo mette in `/Library/Application Support/obs-studio/plugins/`, per tutti gli utenti).
+- **Windows:** copia la cartella del plugin in `C:\ProgramData\obs-studio\plugins\aux-outputs-for-obs\` (contiene `aux-outputs-for-obs.dll` accanto alla cartella `data`: è il formato della Gestione plugin di OBS 33; il vecchio formato con `bin\64bit` viene segnato come *Legacy*).
+- **macOS:** copia `aux-outputs-for-obs.plugin` in `~/Library/Application Support/obs-studio/plugins/` (lo stesso posto usato dall'installer, per l'utente corrente).
 
 ---
 

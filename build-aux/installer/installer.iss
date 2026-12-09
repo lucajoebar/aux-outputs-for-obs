@@ -43,6 +43,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [InstallDelete]
 ; Versione precedente con il vecchio nome: se restasse, OBS caricherebbe due copie del plugin
 Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\obs-aux-outputs"
+; Fino alla 1.0.1 la dll stava in bin\64bit (formato che OBS 33 segna come "Legacy"): ora sta
+; accanto a data. Se la vecchia copia restasse, OBS la segnalerebbe come duplicato.
+Type: filesandordirs; Name: "{app}\bin"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
