@@ -12,6 +12,8 @@
 #include <QMessageBox>
 #include <QUrl>
 #include <QComboBox>
+#include <QContextMenuEvent>
+#include <QMenu>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -25,7 +27,11 @@
 #include <algorithm>
 #include <cmath>
 
-AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent) : QFrame(parent), key(k), screen(s)
+AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent, bool virtualOut)
+	: QFrame(parent),
+	  key(k),
+	  isVirtual(virtualOut),
+	  screen(s)
 {
 	setFrameShape(QFrame::StyledPanel);
 
@@ -128,12 +134,14 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent) : QFra
 	connect(lockButton, &QPushButton::toggled, this, &AuxBar::OnLockToggled);
 	connect(ndiButton, &QPushButton::toggled, this, [this](bool on) { OnNetToggled(AuxNet::Protocol::Ndi, on); });
 	connect(omtButton, &QPushButton::toggled, this, [this](bool on) { OnNetToggled(AuxNet::Protocol::Omt, on); });
+	if (isVirtual)
+		toggle->setVisible(false); // niente monitor: si accendono solo NDI e OMT
 	UpdateLook();
 }
 
 void AuxBar::UpdateTitle()
 {
-	QString name = customName.isEmpty() ? Tr("AuxOutputs.Bar.DefaultName").arg(num) : customName;
+	QString name = customName.isEmpty() ? DefaultName() : customName;
 	title->setText(name + QStringLiteral("  ·  ") + screenInfo);
 	title->setToolTip(Tr("AuxOutputs.Bar.RenameTooltip"));
 	if (net)
@@ -142,12 +150,31 @@ void AuxBar::UpdateTitle()
 
 QString AuxBar::StreamName() const
 {
-	QString base = Tr("AuxOutputs.Bar.DefaultName").arg(num);
-	return customName.isEmpty() ? base : base + QStringLiteral(" - ") + customName;
+	// Il nome personalizzato da solo: non cambia se si collegano o scollegano monitor
+	return customName.isEmpty() ? DefaultName() : customName;
+}
+
+QString AuxBar::DefaultName() const
+{
+	return Tr(isVirtual ? "AuxOutputs.Bar.NetName" : "AuxOutputs.Bar.DefaultName").arg(num);
+}
+
+// Dimensioni del canvas di OBS: sono quelle degli stream di rete
+static QSize CanvasSize()
+{
+	obs_video_info ovi = {};
+	if (obs_get_video_info(&ovi) && ovi.base_width && ovi.base_height)
+		return QSize((int)ovi.base_width, (int)ovi.base_height);
+	return QSize(1920, 1080);
 }
 
 void AuxBar::UpdateScreenInfo()
 {
+	if (isVirtual) {
+		QSize c = CanvasSize();
+		screenInfo = Tr("AuxOutputs.Bar.NetInfo").arg(c.width()).arg(c.height());
+		return;
+	}
 	if (!screen)
 		return; // monitor scomparso: resta l'ultima descrizione
 	qreal dpr = screen->devicePixelRatio();
@@ -164,9 +191,10 @@ void AuxBar::ApplyThumbSize()
 	const int maxH = 63;
 	int tw = maxW;
 	int th = maxH;
-	if (screen) {
-		qreal mw = screen->size().width();
-		qreal mh = screen->size().height();
+	if (screen || isVirtual) {
+		QSize c = CanvasSize();
+		qreal mw = screen ? screen->size().width() : c.width();
+		qreal mh = screen ? screen->size().height() : c.height();
 		if (mw > 0 && mh > 0) {
 			float ar = (float)mw / (float)mh;
 			if (ar > (float)maxW / (float)maxH) {
@@ -220,13 +248,34 @@ void AuxBar::SetCustomName(const QString &n)
 
 void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
 {
-	QString standard = Tr("AuxOutputs.Bar.DefaultName").arg(num);
+	Rename();
+	QFrame::mouseDoubleClickEvent(e);
+}
+
+void AuxBar::contextMenuEvent(QContextMenuEvent *e)
+{
+	QMenu menu(this);
+	QAction *rename = menu.addAction(Tr("AuxOutputs.Bar.Menu.Rename"));
+	QAction *remove = nullptr;
+	if (isVirtual) {
+		menu.addSeparator();
+		remove = menu.addAction(Tr("AuxOutputs.Bar.Menu.RemoveNet"));
+	}
+	QAction *chosen = menu.exec(e->globalPos());
+	if (chosen == rename)
+		Rename();
+	else if (chosen && chosen == remove)
+		emit removeRequested(this);
+}
+
+void AuxBar::Rename()
+{
+	QString standard = DefaultName();
 	bool ok = false;
 	QString text = QInputDialog::getText(this, Tr("AuxOutputs.Bar.RenameTitle"), Tr("AuxOutputs.Bar.RenamePrompt"),
 					     QLineEdit::Normal, customName.isEmpty() ? standard : customName, &ok);
 	if (ok)
 		SetCustomName(text.trimmed() == standard ? QString() : text);
-	QFrame::mouseDoubleClickEvent(e);
 }
 
 AuxBar::~AuxBar()
@@ -509,12 +558,15 @@ void AuxBar::RebuildPattern()
 		return;
 	QSize px(1920, 1080);
 	QString info;
-	if (screen) {
+	if (isVirtual) {
+		px = CanvasSize();
+		info = Tr("AuxOutputs.Bar.NetInfo").arg(px.width()).arg(px.height());
+	} else if (screen) {
 		qreal dpr = screen->devicePixelRatio();
 		px = QSize(int(screen->size().width() * dpr), int(screen->size().height() * dpr));
 		info = QStringLiteral("%1 \u00b7 %2\u00d7%3").arg(screen->name()).arg(px.width()).arg(px.height());
 	}
-	QImage img = AuxMakeTestPattern(px, Tr("AuxOutputs.Bar.DefaultName").arg(num), customName, info);
+	QImage img = AuxMakeTestPattern(px, DefaultName(), customName, info);
 	gs_texture_t *fresh = AuxCreateTexture(img);
 	gs_texture_t *old = patternTex;
 	patternTex = fresh;
@@ -548,13 +600,13 @@ void AuxBar::SetIdentify(bool on)
 		return;
 	}
 	if (on) {
-		if (locked || !screen) {
+		if (locked || (!screen && !isVirtual)) {
 			UpdateLook();
 			return;
 		}
 		identify = true;
 		RebuildPattern();
-		if (!out) {
+		if (!out && !isVirtual) {
 			openedForIdentify = true; // uscita spenta: si apre solo per il test
 			OpenOutput();
 		}
@@ -615,7 +667,7 @@ void AuxBar::Shutdown(bool immediate)
 
 QString AuxBar::DisplayName() const
 {
-	return customName.isEmpty() ? Tr("AuxOutputs.Bar.DefaultName").arg(num) : customName;
+	return customName.isEmpty() ? DefaultName() : customName;
 }
 
 QString AuxBar::MonitorName() const
@@ -625,6 +677,10 @@ QString AuxBar::MonitorName() const
 
 QString AuxBar::Resolution() const
 {
+	if (isVirtual) {
+		QSize c = CanvasSize();
+		return QStringLiteral("%1x%2").arg(c.width()).arg(c.height());
+	}
 	if (!screen)
 		return QString();
 	qreal dpr = screen->devicePixelRatio();

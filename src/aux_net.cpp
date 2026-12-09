@@ -15,6 +15,7 @@
 
 #include <QByteArray>
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -162,6 +163,7 @@ struct OmtApi {
 	omt_send_t *(*send_create)(const char *, OMTQuality) = nullptr;
 	void (*send_destroy)(omt_send_t *) = nullptr;
 	int (*send)(omt_send_t *, OMTMediaFrame *) = nullptr;
+	int (*send_connections)(omt_send_t *) = nullptr; // facoltativa
 };
 
 LibHandle g_vmxLib = nullptr;
@@ -207,6 +209,8 @@ const OmtApi *Omt()
 	g_omt.send_create = reinterpret_cast<decltype(g_omt.send_create)>(Sym(g_omtLib, "omt_send_create"));
 	g_omt.send_destroy = reinterpret_cast<decltype(g_omt.send_destroy)>(Sym(g_omtLib, "omt_send_destroy"));
 	g_omt.send = reinterpret_cast<decltype(g_omt.send)>(Sym(g_omtLib, "omt_send"));
+	g_omt.send_connections =
+		reinterpret_cast<decltype(g_omt.send_connections)>(Sym(g_omtLib, "omt_send_connections"));
 	if (!g_omt.send_create || !g_omt.send_destroy || !g_omt.send) {
 		obs_log(LOG_WARNING, "libomt senza le funzioni attese");
 		return nullptr;
@@ -398,6 +402,7 @@ void AuxNetOutput::Start()
 		return;
 
 	stopWorker = false;
+	hasReceivers = false;
 	worker = std::thread(&AuxNetOutput::WorkerLoop, this);
 	running = true;
 
@@ -510,7 +515,7 @@ void AuxNetOutput::MixAudioCallback(void *param, size_t, struct audio_data *data
 // Thread audio di OBS: copia e accoda, l'invio lo fa il thread di lavoro
 void AuxNetOutput::PushAudio(const struct audio_data *audio, bool muted)
 {
-	if (!audio || !audio->frames)
+	if (!audio || !audio->frames || !hasReceivers)
 		return;
 	audio_t *out = obs_get_audio();
 	if (!out)
@@ -554,6 +559,12 @@ void AuxNetOutput::Render()
 	if (ts == lastFrameTs)
 		return;
 	lastFrameTs = ts;
+	if (!hasReceivers) {
+		// Nessuno guarda: le copie in attesa sono vecchie, quando arriva un ricevitore si riparte da capo
+		for (int i = 0; i < kStages; i++)
+			staged[i] = false;
+		return;
+	}
 
 	if (stageCx != cx || stageCy != cy) {
 		for (int i = 0; i < kStages; i++) {
@@ -654,14 +665,35 @@ void AuxNetOutput::FreeGraphics()
 
 // ---- invio (thread di lavoro)
 
+void AuxNetOutput::PollReceivers()
+{
+	int n = 0;
+	if (ndiSender && g_ndi)
+		n += std::max(g_ndi->send_get_no_connections(static_cast<NDIlib_send_instance_t>(ndiSender), 0), 0);
+	if (omtSender && g_omtOk) {
+		if (g_omt.send_connections)
+			n += std::max(g_omt.send_connections(static_cast<omt_send_t *>(omtSender)), 0);
+		else
+			n += 1; // libreria senza conteggio: si invia sempre
+	}
+	hasReceivers = n > 0;
+}
+
 void AuxNetOutput::WorkerLoop()
 {
+	uint64_t nextPoll = 0;
 	for (;;) {
+		const uint64_t now = os_gettime_ns();
+		if (now >= nextPoll) {
+			PollReceivers();
+			nextPoll = now + 500000000ULL;
+		}
 		std::unique_ptr<VideoFrame> video;
 		std::deque<AudioPacket> audio;
 		{
 			std::unique_lock<std::mutex> lock(qMtx);
-			qCv.wait(lock, [this]() { return stopWorker || pendingVideo || !audioQueue.empty(); });
+			qCv.wait_for(lock, std::chrono::milliseconds(250),
+				     [this]() { return stopWorker || pendingVideo || !audioQueue.empty(); });
 			if (stopWorker)
 				break;
 			video = std::move(pendingVideo);

@@ -14,6 +14,7 @@
 #include <memory>
 
 class QComboBox;
+class QContextMenuEvent;
 class QLabel;
 class QMouseEvent;
 class QPushButton;
@@ -21,10 +22,13 @@ class QPushButton;
 class AuxBar : public QFrame {
 	Q_OBJECT
 public:
-	AuxBar(QScreen *screen, const QString &key, int number, QWidget *parent = nullptr);
+	// virtualOut: aux solo di rete (NDI/OMT), senza monitor; number è allora il suo numero NET stabile
+	AuxBar(QScreen *screen, const QString &key, int number, QWidget *parent = nullptr, bool virtualOut = false);
 	~AuxBar() override;
 
 	const QString &Key() const { return key; }
+	bool IsVirtual() const { return isVirtual; }
+	QString DefaultName() const; // "AUX n" oppure "NET n"
 	QScreen *Screen() const { return screen.data(); }
 	// In onda (non conta la finestra aperta solo per il test)
 	bool IsOn() const { return out != nullptr && wantOn; }
@@ -67,13 +71,15 @@ public:
 	// interactive: se la libreria manca mostra l'avviso con il link per installarla.
 	QString SetNetwork(AuxNet::Protocol p, bool on, bool interactive);
 	void RestoreNetwork(bool ndi, bool omt); // al caricamento: se manca il runtime resta solo il desiderio
-	QString StreamName() const;              // "AUX 1" o "AUX 1 - Palco"
+	QString StreamName() const;              // nome personalizzato, altrimenti "AUX n" / "NET n"
 
 signals:
-	void changed(); // qualcosa è cambiato (sorgente, scala, nome, on/off)
+	void changed();                    // qualcosa è cambiato (sorgente, scala, nome, on/off)
+	void removeRequested(AuxBar *bar); // aux di rete: l'utente vuole eliminarla
 
 protected:
 	void mouseDoubleClickEvent(QMouseEvent *e) override;
+	void contextMenuEvent(QContextMenuEvent *e) override;
 
 private slots:
 	void OnComboChanged(int idx);
@@ -85,6 +91,7 @@ private slots:
 
 private:
 	void UpdateTitle();
+	void Rename();
 	void UpdateScreenInfo();
 	void ApplyThumbSize();
 	void UpdateLook(); // pulsanti, colore del bordo e abilitazione dei comandi
@@ -95,6 +102,7 @@ private:
 	void ShowNetMissing(AuxNet::Protocol p);
 
 	QString key;
+	bool isVirtual = false;
 	QPointer<QScreen> screen;
 	QFrame *thumbFrame = nullptr;
 	AuxThumbnail *thumbnail = nullptr;

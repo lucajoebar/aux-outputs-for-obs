@@ -74,6 +74,8 @@ public slots:
 private slots:
 	void OnThumbRefreshChanged(int idx);
 	void UpdateDockControls();
+	void AddNetworkAux();
+	void RemoveNetworkAux(AuxBar *bar);
 	void OnSnapshotRecallClicked();
 	void OnSnapshotSaveClicked();
 	void OnSnapshotDeleteClicked();
@@ -105,6 +107,10 @@ private:
 	QCheckBox *includeMain;
 	QCheckBox *autoStartOnLaunch;
 	QLabel *emptyLabel;
+	QPushButton *addNetButton = nullptr;
+	QList<int> netAuxes; // aux solo di rete: numeri NET stabili, nell'ordine di creazione
+	static QString NetKey(int n) { return QStringLiteral("net:%1").arg(n); }
+	void SetupBar(AuxBar *bar);
 	QVBoxLayout *barsLayout;
 	std::vector<AuxBar *> bars;
 	QMap<QString, QString> assignments; // chiave monitor -> nome sorgente o id speciale

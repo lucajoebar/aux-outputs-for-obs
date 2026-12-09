@@ -10,6 +10,7 @@
 #include <obs.h>
 
 #include <QString>
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -129,6 +130,9 @@ private:
 	void *omtSender = nullptr; // omt_send_t*
 	uint32_t fpsNum = 30, fpsDen = 1;
 	bool colorBt601 = false;
+	// Nessun ricevitore collegato: niente rendering, lettura e codifica (si controlla due volte al secondo)
+	std::atomic<bool> hasReceivers{false};
+	void PollReceivers();
 
 	std::thread worker;
 	std::mutex qMtx;
