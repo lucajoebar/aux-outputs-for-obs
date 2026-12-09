@@ -10,6 +10,7 @@
 #include <util/platform.h>
 
 #include "ndi/Processing.NDI.Lib.h"
+#define OMT_NO_AUTOLINK // la libreria si carica a runtime (Omt())
 #include "omt/libomt.h"
 
 #include <QByteArray>

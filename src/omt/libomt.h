@@ -25,7 +25,10 @@
 
 #pragma once
 #ifdef _MSC_VER
+// Aux Outputs for OBS: libomt viene caricata a runtime, quindi il link automatico è disattivabile
+#ifndef OMT_NO_AUTOLINK
 #pragma comment(lib, "libomt.lib")
+#endif
 #endif
 
 #define OMT_MAX_STRING_LENGTH 1024
