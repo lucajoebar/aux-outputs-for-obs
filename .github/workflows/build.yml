@@ -133,6 +133,10 @@ jobs:
             cp "$f" omt/
           done
           lipo -info omt/*.dylib || true
+          # Le librerie della release non sono firmate: il bundle del plugin si firma solo se
+          # anche i suoi componenti lo sono (stessa firma ad-hoc del plugin)
+          codesign --force --sign "${CODESIGN_IDENT:--}" omt/*.dylib
+          codesign --verify --verbose omt/*.dylib
 
       - name: Configure
         run: cmake --preset macos-ci -DENABLE_QT=ON -DENABLE_FRONTEND_API=ON -DENABLE_CCACHE=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF "-DAUX_OMT_DIR=$PWD/omt"
