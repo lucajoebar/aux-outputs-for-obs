@@ -1,12 +1,16 @@
 #include "aux_bar.hpp"
 #include "aux_common.hpp"
 #include "aux_pattern.hpp"
+#include "plugin-support.h"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
 #include <util/base.h>
 
 #include <QCheckBox>
+#include <QDesktopServices>
+#include <QMessageBox>
+#include <QUrl>
 #include <QComboBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -51,6 +55,7 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent) : QFra
 	rightLay->setSpacing(6);
 
 	num = number;
+	net = std::make_unique<AuxNetOutput>();
 	title = new QLabel(this);
 	UpdateScreenInfo();
 	UpdateTitle();
@@ -86,6 +91,19 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent) : QFra
 	lockButton->setToolTip(Tr("AuxOutputs.Bar.Lock.Tooltip"));
 	lockButton->setStyleSheet(QStringLiteral("QPushButton:checked { background:#2c3e50; color:white; }"));
 
+	// Uscite di rete: piccoli interruttori verdi, uno per protocollo
+	auto makeNet = [this](const char *label, const char *tip) {
+		auto *b = new QPushButton(QString::fromLatin1(label), this);
+		b->setCheckable(true);
+		b->setMinimumSize(44, 34);
+		b->setToolTip(Tr(tip));
+		b->setStyleSheet(
+			QStringLiteral("QPushButton:checked { background:#27ae60; color:white; font-weight:bold; }"));
+		return b;
+	};
+	ndiButton = makeNet("NDI", "AuxOutputs.Bar.Ndi.Tooltip");
+	omtButton = makeNet("OMT", "AuxOutputs.Bar.Omt.Tooltip");
+
 	toggle = new QPushButton(Tr("AuxOutputs.Bar.Off"), this);
 	toggle->setCheckable(true);
 	toggle->setMinimumSize(85, 34);
@@ -96,6 +114,8 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent) : QFra
 	row->addWidget(scaleCombo);
 	row->addWidget(idButton);
 	row->addWidget(lockButton);
+	row->addWidget(ndiButton);
+	row->addWidget(omtButton);
 	row->addWidget(toggle);
 	rightLay->addLayout(row);
 
@@ -106,6 +126,9 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent) : QFra
 	connect(toggle, &QPushButton::toggled, this, &AuxBar::OnToggled);
 	connect(idButton, &QPushButton::toggled, this, &AuxBar::OnIdToggled);
 	connect(lockButton, &QPushButton::toggled, this, &AuxBar::OnLockToggled);
+	connect(ndiButton, &QPushButton::toggled, this, [this](bool on) { OnNetToggled(AuxNet::Protocol::Ndi, on); });
+	connect(omtButton, &QPushButton::toggled, this, [this](bool on) { OnNetToggled(AuxNet::Protocol::Omt, on); });
+	UpdateLook();
 }
 
 void AuxBar::UpdateTitle()
@@ -113,6 +136,14 @@ void AuxBar::UpdateTitle()
 	QString name = customName.isEmpty() ? Tr("AuxOutputs.Bar.DefaultName").arg(num) : customName;
 	title->setText(name + QStringLiteral("  ·  ") + screenInfo);
 	title->setToolTip(Tr("AuxOutputs.Bar.RenameTooltip"));
+	if (net)
+		net->SetName(StreamName());
+}
+
+QString AuxBar::StreamName() const
+{
+	QString base = Tr("AuxOutputs.Bar.DefaultName").arg(num);
+	return customName.isEmpty() ? base : base + QStringLiteral(" - ") + customName;
 }
 
 void AuxBar::UpdateScreenInfo()
@@ -202,6 +233,7 @@ AuxBar::~AuxBar()
 {
 	destroying = true;
 	Shutdown(true);
+	net.reset();
 	if (thumbnail)
 		thumbnail->SetSource(nullptr);
 	if (weak)
@@ -309,6 +341,17 @@ void AuxBar::ApplyToOutput()
 	if (thumbnail) {
 		thumbnail->SetScaleMode(scaleMode);
 		thumbnail->SetSource(s);
+	}
+	if (net) {
+		// Audio come DistroAV: mix principale per Program, audio della fonte per una fonte singola,
+		// niente audio per scene, Preview e nero
+		AuxAudioMode audio = AuxAudioMode::None;
+		if (targetType == AuxTargetType::Program)
+			audio = AuxAudioMode::Program;
+		else if (targetType == AuxTargetType::Source)
+			audio = AuxNetOutput::AudioModeFor(s);
+		net->SetScaleMode(scaleMode);
+		net->SetSource(s, audio);
 	}
 	obs_source_release(s);
 }
@@ -427,6 +470,20 @@ void AuxBar::CloseOutput(bool immediate)
 void AuxBar::UpdateLook()
 {
 	{
+		QSignalBlocker b4(ndiButton), b5(omtButton);
+		const bool ndi = net && net->IsEnabled(AuxNet::Protocol::Ndi);
+		const bool omt = net && net->IsEnabled(AuxNet::Protocol::Omt);
+		ndiButton->setChecked(ndi);
+		omtButton->setChecked(omt);
+		// Attivata in precedenza ma il runtime non c'è: lo dice il suggerimento
+		ndiButton->setToolTip(Tr(wantNdi && !ndi ? "AuxOutputs.Bar.Ndi.Missing" : "AuxOutputs.Bar.Ndi.Tooltip")
+					      .arg(StreamName()));
+		omtButton->setToolTip(Tr(wantOmt && !omt ? "AuxOutputs.Bar.Omt.Missing" : "AuxOutputs.Bar.Omt.Tooltip")
+					      .arg(StreamName()));
+		ndiButton->setEnabled(!locked);
+		omtButton->setEnabled(!locked);
+	}
+	{
 		QSignalBlocker b1(toggle), b2(idButton), b3(lockButton);
 		toggle->setChecked(IsOn());
 		toggle->setText(Tr(IsOn() ? "AuxOutputs.Bar.OnAir" : "AuxOutputs.Bar.Off"));
@@ -465,6 +522,8 @@ void AuxBar::RebuildPattern()
 		out->SetPattern(patternTex);
 	if (thumbnail)
 		thumbnail->SetPattern(patternTex);
+	if (net)
+		net->SetPattern(patternTex);
 	AuxDestroyTexture(old); // nessuno la usa più: i puntatori sono già stati sostituiti
 }
 
@@ -476,6 +535,8 @@ void AuxBar::StopIdentify()
 		out->SetPattern(nullptr);
 	if (thumbnail)
 		thumbnail->SetPattern(nullptr);
+	if (net)
+		net->SetPattern(nullptr);
 	AuxDestroyTexture(patternTex);
 	patternTex = nullptr;
 }
@@ -545,6 +606,8 @@ void AuxBar::Shutdown(bool immediate)
 {
 	StopIdentify();
 	CloseOutput(immediate);
+	if (net)
+		net->Stop(); // i desideri (wantNdi/wantOmt) restano: si salvano e si ripristinano
 	UpdateLook();
 	if (!destroying)
 		emit changed();
@@ -576,4 +639,68 @@ bool AuxBar::SelectSource(const QString &data)
 		return false;
 	combo->setCurrentIndex(idx);
 	return true;
+}
+
+// ---- uscite di rete
+
+QString AuxBar::SetNetwork(AuxNet::Protocol p, bool on, bool interactive)
+{
+	const bool isNdi = p == AuxNet::Protocol::Ndi;
+	if (locked) {
+		UpdateLook();
+		return QStringLiteral("Output locked");
+	}
+	if (on && !AuxNet::Available(p)) {
+		UpdateLook();
+		if (interactive)
+			ShowNetMissing(p);
+		return isNdi ? QStringLiteral("NDI runtime not installed")
+			     : QStringLiteral("OMT libraries not available");
+	}
+	net->SetEnabled(p, on);
+	(isNdi ? wantNdi : wantOmt) = on;
+	UpdateLook();
+	emit changed();
+	return QString();
+}
+
+void AuxBar::RestoreNetwork(bool ndi, bool omt)
+{
+	wantNdi = ndi;
+	wantOmt = omt;
+	if (ndi && !net->SetEnabled(AuxNet::Protocol::Ndi, true))
+		obs_log(LOG_WARNING, "%s: uscita NDI non avviata, runtime NDI non installato",
+			StreamName().toUtf8().constData());
+	if (omt && !net->SetEnabled(AuxNet::Protocol::Omt, true))
+		obs_log(LOG_WARNING, "%s: uscita OMT non avviata, librerie OMT mancanti",
+			StreamName().toUtf8().constData());
+	UpdateLook();
+}
+
+void AuxBar::OnNetToggled(AuxNet::Protocol p, bool on)
+{
+	SetNetwork(p, on, true);
+}
+
+// Promemoria quando si attiva un'uscita senza la libreria necessaria
+void AuxBar::ShowNetMissing(AuxNet::Protocol p)
+{
+	QMessageBox box(this);
+	box.setIcon(QMessageBox::Warning);
+	if (p == AuxNet::Protocol::Ndi) {
+		box.setWindowTitle(Tr("AuxOutputs.Net.NdiMissing.Title"));
+		box.setText(Tr("AuxOutputs.Net.NdiMissing.Text"));
+		box.setInformativeText(Tr("AuxOutputs.Net.NdiMissing.Info"));
+		QPushButton *download =
+			box.addButton(Tr("AuxOutputs.Net.NdiMissing.Download"), QMessageBox::ActionRole);
+		box.addButton(QMessageBox::Close);
+		box.exec();
+		if (box.clickedButton() == download)
+			QDesktopServices::openUrl(QUrl(QString::fromLatin1(AuxNet::NdiDownloadUrl())));
+	} else {
+		box.setWindowTitle(Tr("AuxOutputs.Net.OmtMissing.Title"));
+		box.setText(Tr("AuxOutputs.Net.OmtMissing.Text"));
+		box.addButton(QMessageBox::Close);
+		box.exec();
+	}
 }

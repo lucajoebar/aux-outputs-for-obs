@@ -215,6 +215,14 @@ void AuxDock::SyncFromBars()
 			lockedKeys.insert(k);
 		else
 			lockedKeys.remove(k);
+		if (b->NetWanted(AuxNet::Protocol::Ndi))
+			ndiKeys.insert(k);
+		else
+			ndiKeys.remove(k);
+		if (b->NetWanted(AuxNet::Protocol::Omt))
+			omtKeys.insert(k);
+		else
+			omtKeys.remove(k);
 	}
 }
 
@@ -291,6 +299,7 @@ void AuxDock::RebuildBars()
 			bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(w.key, int(AuxScaleMode::Fit))));
 			bar->SetLocked(lockedKeys.contains(w.key));
 			bar->RefreshSources();
+			bar->RestoreNetwork(ndiKeys.contains(w.key), omtKeys.contains(w.key));
 			if (onKeys.contains(w.key))
 				bar->SetOn(true); // riaccende dopo riconnessione monitor o cambio collection
 		}
@@ -313,6 +322,8 @@ void AuxDock::Save(obs_data_t *data)
 		keys.insert(it.key());
 	keys.unite(onKeys);
 	keys.unite(lockedKeys);
+	keys.unite(ndiKeys);
+	keys.unite(omtKeys);
 
 	obs_data_array_t *arr = obs_data_array_create();
 	for (const QString &k : keys) {
@@ -323,6 +334,8 @@ void AuxDock::Save(obs_data_t *data)
 		obs_data_set_int(item, "scale_mode", scaleModes.value(k, int(AuxScaleMode::Fit)));
 		obs_data_set_bool(item, "on", onKeys.contains(k));
 		obs_data_set_bool(item, "locked", lockedKeys.contains(k));
+		obs_data_set_bool(item, "ndi", ndiKeys.contains(k));
+		obs_data_set_bool(item, "omt", omtKeys.contains(k));
 		obs_data_array_push_back(arr, item);
 		obs_data_release(item);
 	}
@@ -364,6 +377,8 @@ void AuxDock::Load(obs_data_t *data)
 	scaleModes.clear();
 	onKeys.clear();
 	lockedKeys.clear();
+	ndiKeys.clear();
+	omtKeys.clear();
 	snapshots.clear();
 	lastSnapshot = QString::fromUtf8(obs_data_get_string(data, "aux_last_snapshot"));
 
@@ -432,6 +447,10 @@ void AuxDock::Load(obs_data_t *data)
 				scaleModes[k] = sm;
 				if (obs_data_get_bool(item, "locked"))
 					lockedKeys.insert(k);
+				if (obs_data_get_bool(item, "ndi"))
+					ndiKeys.insert(k);
+				if (obs_data_get_bool(item, "omt"))
+					omtKeys.insert(k);
 				// Se autoStart è abilitato, o se non è il primo caricamento (cambio collection),
 				// ripristiniamo lo stato ON salvato.
 				if ((!firstLoad || autoStart) && wasOn)
@@ -518,6 +537,9 @@ void AuxDock::FillState(obs_data_t *out) const
 		obs_data_set_bool(it, "monitorPresent", b->MonitorPresent());
 		obs_data_set_bool(it, "identify", b->IsIdentifying());
 		obs_data_set_bool(it, "locked", b->IsLocked());
+		obs_data_set_bool(it, "ndi", b->NetActive(AuxNet::Protocol::Ndi));
+		obs_data_set_bool(it, "omt", b->NetActive(AuxNet::Protocol::Omt));
+		obs_data_set_string(it, "streamName", b->StreamName().toUtf8().constData());
 		obs_data_array_push_back(arr, it);
 		obs_data_release(it);
 	}
@@ -554,6 +576,9 @@ void AuxDock::FillState(obs_data_t *out) const
 	obs_data_set_array(out, "snapshots", snaps);
 	obs_data_array_release(snaps);
 	obs_data_set_string(out, "lastSnapshot", lastSnapshot.toUtf8().constData());
+	// Librerie di rete disponibili su questo computer (NDI: runtime installato dall'utente)
+	obs_data_set_bool(out, "ndiAvailable", AuxNet::NdiAvailable());
+	obs_data_set_bool(out, "omtAvailable", AuxNet::OmtAvailable());
 }
 
 AuxDock::ApiResult AuxDock::ApiSetSource(int aux, const QString &screenKey, const QString &spec)
@@ -685,6 +710,34 @@ AuxDock::ApiResult AuxDock::ApiSetLock(int aux, const QString &screenKey, int mo
 		return r;
 	}
 	b->SetLocked((mode == 2) ? !b->IsLocked() : (mode == 1));
+	return r;
+}
+
+AuxDock::ApiResult AuxDock::ApiSetNetwork(int aux, const QString &screenKey, const QString &protocol, int mode)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	AuxNet::Protocol p;
+	if (protocol.compare(QStringLiteral("ndi"), Qt::CaseInsensitive) == 0) {
+		p = AuxNet::Protocol::Ndi;
+	} else if (protocol.compare(QStringLiteral("omt"), Qt::CaseInsensitive) == 0) {
+		p = AuxNet::Protocol::Omt;
+	} else {
+		r.ok = false;
+		r.error = QStringLiteral("Unknown protocol: ") + protocol;
+		return r;
+	}
+	bool want = (mode == 2) ? !b->NetActive(p) : (mode == 1);
+	QString err = b->SetNetwork(p, want, false);
+	if (!err.isEmpty()) {
+		r.ok = false;
+		r.error = err;
+	}
 	return r;
 }
 

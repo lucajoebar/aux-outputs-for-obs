@@ -93,6 +93,7 @@ void obs_module_unload(void)
 {
 	AuxWebSocketApi::Deactivate();
 	AuxHotkeys::Unregister();
+	AuxNet::Unload();
 	obs_frontend_remove_event_callback(on_frontend_event, nullptr);
 	obs_frontend_remove_save_callback(on_save_load, nullptr);
 }

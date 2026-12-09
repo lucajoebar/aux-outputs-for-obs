@@ -8,7 +8,10 @@
 #include <QString>
 #include <obs.h>
 
+#include "aux_net.hpp"
 #include "aux_output.hpp"
+
+#include <memory>
 
 class QComboBox;
 class QLabel;
@@ -57,6 +60,15 @@ public:
 	QString SourceId() const { return CurrentName(); }
 	bool SelectSource(const QString &data); // id speciale o nome; false se non esiste
 
+	// Uscita di rete (NDI e/o OMT): indipendente dal monitor e dall'ON AIR
+	bool NetActive(AuxNet::Protocol p) const { return net->IsEnabled(p); }
+	bool NetWanted(AuxNet::Protocol p) const { return p == AuxNet::Protocol::Ndi ? wantNdi : wantOmt; }
+	// Accende o spegne un protocollo; "" se riuscito, altrimenti il motivo (in inglese, per l'API).
+	// interactive: se la libreria manca mostra l'avviso con il link per installarla.
+	QString SetNetwork(AuxNet::Protocol p, bool on, bool interactive);
+	void RestoreNetwork(bool ndi, bool omt); // al caricamento: se manca il runtime resta solo il desiderio
+	QString StreamName() const;              // "AUX 1" o "AUX 1 - Palco"
+
 signals:
 	void changed(); // qualcosa è cambiato (sorgente, scala, nome, on/off)
 
@@ -69,6 +81,7 @@ private slots:
 	void OnToggled(bool on);
 	void OnIdToggled(bool on);
 	void OnLockToggled(bool on);
+	void OnNetToggled(AuxNet::Protocol p, bool on);
 
 private:
 	void UpdateTitle();
@@ -79,6 +92,7 @@ private:
 	void CloseOutput(bool immediate);
 	void RebuildPattern(); // ridisegna la schermata di test (numero, nome o monitor cambiati)
 	void StopIdentify();   // toglie la schermata di test e libera la texture
+	void ShowNetMissing(AuxNet::Protocol p);
 
 	QString key;
 	QPointer<QScreen> screen;
@@ -90,6 +104,11 @@ private:
 	QPushButton *toggle = nullptr;
 	QPushButton *idButton = nullptr;
 	QPushButton *lockButton = nullptr;
+	QPushButton *ndiButton = nullptr;
+	QPushButton *omtButton = nullptr;
+	std::unique_ptr<AuxNetOutput> net;
+	bool wantNdi = false; // desiderio dell'utente, salvato anche se il runtime NDI manca
+	bool wantOmt = false;
 	AuxOutput *out = nullptr;
 	obs_weak_source_t *weak = nullptr;
 	enum class AuxTargetType { None, Program, Preview, Source } targetType = AuxTargetType::None;
