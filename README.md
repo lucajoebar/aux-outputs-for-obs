@@ -36,6 +36,7 @@ The **Aux Outputs** dock contains one bar for every monitor that is actually con
   - *1:1 Center*: native resolution in the middle, no scaling
 - **ID button**: shows the identify and test screen on that output (see below).
 - **Lock button** (padlock): locks the output (see below).
+- **NDI and OMT buttons**: send the output to the network (see below).
 - **OFF / ON AIR switch**: opens or closes the output on the monitor.
 
 Changing the source or the scale mode takes effect **immediately**, even while the output is on air.
@@ -57,7 +58,7 @@ When an aux is ON AIR, the plugin opens a borderless window that covers exactly 
 - While a source is assigned to an aux, the plugin keeps it **active** (for example a webcam stays open and a video keeps playing) even when it is not in Program.
 
 ### Renaming outputs
-**Double-click** a bar to give it a name (for example *Stage*, *Hall*, *Control room*). Leaving the field empty restores the default `AUX n` name. The name stays attached to the monitor.
+**Double-click** a bar to give it a name (for example *Stage*, *Hall*, *Control room*). Leaving the field empty restores the default `AUX n` name. The name stays attached to the monitor, and is also the name of the output's NDI/OMT stream. Right-clicking the bar offers *Rename…* too.
 
 ### Identify and test screen
 The **ID** button of a bar, or **Identify all outputs** at the top of the dock, replaces the picture with a test screen drawn at the monitor's native resolution:
@@ -87,6 +88,21 @@ In *Settings > Hotkeys* the plugin adds, under *Aux Outputs*:
 - **Recall snapshot 1–10**, in the order of the list
 
 Locked outputs are respected. The key combinations are the same for every scene collection.
+
+### Network outputs (NDI / OMT)
+Every output can also be sent to the network, with the **NDI** and **OMT** buttons on its bar (green while sending). You can use one, the other or both.
+
+- The stream has OBS's canvas resolution and frame rate and shows exactly what the output shows, identify screen included.
+- It runs **independently of the monitor**: also while the output is off, or when its monitor is unplugged.
+- **Network name**: the output's name (rename the output to give the stream a fixed name), otherwise `AUX n` / `NET n`. On the network it appears as `COMPUTER (name)`.
+- **Audio**, as DistroAV does: with *Program* the main OBS mix (track 1); with a single source that has audio (media, capture, VLC…) the audio of that source; scenes, *Preview* and *Black* are sent without audio.
+- **NDI** is sent as NDI High Bandwidth and needs the **NDI runtime** on the OBS computer: install [NDI Tools](https://ndi.video/tools/) (free) and restart OBS. If it is missing, turning NDI on shows a reminder with the download link. NDI HX is not supported.
+- **OMT** (Open Media Transport, open source) needs nothing: its libraries are installed with the plugin.
+- While **no receiver is connected**, the stream uses no GPU or CPU: drawing and encoding start when someone connects.
+- On Windows the first time a stream starts the firewall may ask to allow OBS: without that, other computers do not see the stream.
+
+### Network-only outputs
+**+ Network aux (NDI / OMT)**, at the bottom of the dock, adds an output without a monitor, named `NET 1`, `NET 2`… (the number never changes). It has source, scale, ID (the test screen goes to the network), lock, NDI and OMT, but no ON AIR. Right-click the bar to rename or remove it. Network-only outputs are saved in the scene collection and are part of snapshots.
 
 ### Reconnecting monitors
 - If you unplug a monitor while its output is on, the output switches off immediately without affecting OBS.
@@ -138,7 +154,7 @@ Restart OBS and open the dock from **View > Docks > Aux Outputs**.
 
 ## Known limitations
 - **Linux is not supported** (for now).
-- **Video only:** the plugin does not handle audio.
+- **Audio only on the network outputs**, and not for scenes (see *Network outputs*); the monitor outputs are video only.
 - **GPU load:** every output redraws the scene in real time, and so do the thumbnails in *Real-time* mode. With many outputs and a large canvas the GPU load grows; use a lower thumbnail rate to reduce it.
 - **Sources stay active:** a source assigned to a bar stays active even when its output is off, because the thumbnail displays it.
 - **No per-aux Take or transitions:** changing the source is a hard cut.
@@ -180,8 +196,11 @@ Alternatively, GitHub Actions builds everything: every commit on the `main` bran
 - `src/aux_pattern.*`: the identify and test screen
 - `src/aux_hotkeys.*`: OBS hotkeys
 - `src/aux_common.*`: shared helpers (texts, source lists)
+- `src/aux_net.*`: network outputs (NDI and OMT): capture, audio and sending; `src/ndi/` holds the public NDI SDK headers (MIT) and `src/omt/` the libomt header (MIT)
 - `src/aux_websocket.*`: remote control through obs-websocket (vendor `obs-aux-outputs`); `src/obs-websocket-api.h` is the official obs-websocket header
 - `data/locale/*.ini`: interface texts (`en-US.ini` is the base and fallback, `it-IT.ini` is the Italian translation)
 
 ## License
 See the `LICENSE` file (GNU GPL v2, like the template this project started from).
+
+OMT support uses libomt and libvmx from [Open Media Transport](https://github.com/openmediatransport) (MIT license, included in `data/OMT-LICENSE.txt`). NDI® is a registered trademark of Vizrt NDI AB; the plugin uses the NDI runtime installed by the user and does not include it.
