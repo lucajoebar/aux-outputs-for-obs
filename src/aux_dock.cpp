@@ -97,6 +97,11 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 
 	emptyLabel = new QLabel(Tr("AuxOutputs.Dock.NoMonitors"), this);
 	lay->addWidget(emptyLabel);
+
+	addNetButton = new QPushButton(Tr("AuxOutputs.Dock.AddNet"), this);
+	addNetButton->setToolTip(Tr("AuxOutputs.Dock.AddNet.Tooltip"));
+	lay->addWidget(addNetButton);
+	connect(addNetButton, &QPushButton::clicked, this, &AuxDock::AddNetworkAux);
 	lay->addStretch(1);
 
 	rebuildTimer.setSingleShot(true);
@@ -215,6 +220,14 @@ void AuxDock::SyncFromBars()
 			lockedKeys.insert(k);
 		else
 			lockedKeys.remove(k);
+		if (b->NetWanted(AuxNet::Protocol::Ndi))
+			ndiKeys.insert(k);
+		else
+			ndiKeys.remove(k);
+		if (b->NetWanted(AuxNet::Protocol::Omt))
+			omtKeys.insert(k);
+		else
+			omtKeys.remove(k);
 	}
 }
 
@@ -258,6 +271,16 @@ void AuxDock::RebuildBars()
 	// 1) Tieni le barre il cui monitor esiste ancora (stesso id e stesso schermo), elimina le altre
 	QMap<QString, AuxBar *> keep;
 	for (AuxBar *b : bars) {
+		if (b->IsVirtual()) {
+			barsLayout->removeWidget(b);
+			if (netAuxes.contains(b->Number())) {
+				keep.insert(b->Key(), b);
+			} else {
+				b->Shutdown(true);
+				delete b;
+			}
+			continue;
+		}
 		bool valid = false;
 		for (const Wanted &w : wanted)
 			if (w.key == b->Key() && w.screen == b->Screen()) {
@@ -284,15 +307,22 @@ void AuxDock::RebuildBars()
 			bar->ScreenChanged();
 		} else {
 			bar = new AuxBar(w.screen, w.key, number, this);
-			connect(bar, &AuxBar::changed, this, &AuxDock::ScheduleStateEvent);
-			bar->SetThumbRefresh(thumbRefresh);
-			bar->SetCustomName(names.value(w.key));
-			bar->AssignByName(assignments.value(w.key));
-			bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(w.key, int(AuxScaleMode::Fit))));
-			bar->SetLocked(lockedKeys.contains(w.key));
-			bar->RefreshSources();
+			SetupBar(bar);
 			if (onKeys.contains(w.key))
 				bar->SetOn(true); // riaccende dopo riconnessione monitor o cambio collection
+		}
+		barsLayout->addWidget(bar);
+		bars.push_back(bar);
+	}
+
+	// 3) Aux solo di rete, dopo quelle con monitor
+	for (int n : netAuxes) {
+		const QString k = NetKey(n);
+		AuxBar *bar = keep.value(k, nullptr);
+		if (!bar) {
+			bar = new AuxBar(nullptr, k, n, this, true);
+			SetupBar(bar);
+			connect(bar, &AuxBar::removeRequested, this, &AuxDock::RemoveNetworkAux, Qt::QueuedConnection);
 		}
 		barsLayout->addWidget(bar);
 		bars.push_back(bar);
@@ -313,6 +343,8 @@ void AuxDock::Save(obs_data_t *data)
 		keys.insert(it.key());
 	keys.unite(onKeys);
 	keys.unite(lockedKeys);
+	keys.unite(ndiKeys);
+	keys.unite(omtKeys);
 
 	obs_data_array_t *arr = obs_data_array_create();
 	for (const QString &k : keys) {
@@ -323,11 +355,24 @@ void AuxDock::Save(obs_data_t *data)
 		obs_data_set_int(item, "scale_mode", scaleModes.value(k, int(AuxScaleMode::Fit)));
 		obs_data_set_bool(item, "on", onKeys.contains(k));
 		obs_data_set_bool(item, "locked", lockedKeys.contains(k));
+		obs_data_set_bool(item, "ndi", ndiKeys.contains(k));
+		obs_data_set_bool(item, "omt", omtKeys.contains(k));
 		obs_data_array_push_back(arr, item);
 		obs_data_release(item);
 	}
 	obs_data_set_array(data, "aux_outputs", arr);
 	obs_data_array_release(arr);
+	{
+		obs_data_array_t *na = obs_data_array_create();
+		for (int n : netAuxes) {
+			obs_data_t *item = obs_data_create();
+			obs_data_set_int(item, "number", n);
+			obs_data_array_push_back(na, item);
+			obs_data_release(item);
+		}
+		obs_data_set_array(data, "aux_network_outputs", na);
+		obs_data_array_release(na);
+	}
 	obs_data_set_bool(data, "aux_include_main", includeMain->isChecked());
 	obs_data_set_bool(data, "aux_auto_start", autoStartOnLaunch->isChecked());
 	obs_data_set_int(data, "aux_thumb_refresh", int(thumbRefresh));
@@ -364,6 +409,19 @@ void AuxDock::Load(obs_data_t *data)
 	scaleModes.clear();
 	onKeys.clear();
 	lockedKeys.clear();
+	ndiKeys.clear();
+	omtKeys.clear();
+	netAuxes.clear();
+	if (obs_data_array_t *na = obs_data_get_array(data, "aux_network_outputs")) {
+		for (size_t i = 0; i < obs_data_array_count(na); i++) {
+			obs_data_t *item = obs_data_array_item(na, i);
+			int n = (int)obs_data_get_int(item, "number");
+			if (n > 0 && !netAuxes.contains(n))
+				netAuxes.append(n);
+			obs_data_release(item);
+		}
+		obs_data_array_release(na);
+	}
 	snapshots.clear();
 	lastSnapshot = QString::fromUtf8(obs_data_get_string(data, "aux_last_snapshot"));
 
@@ -432,6 +490,10 @@ void AuxDock::Load(obs_data_t *data)
 				scaleModes[k] = sm;
 				if (obs_data_get_bool(item, "locked"))
 					lockedKeys.insert(k);
+				if (obs_data_get_bool(item, "ndi"))
+					ndiKeys.insert(k);
+				if (obs_data_get_bool(item, "omt"))
+					omtKeys.insert(k);
 				// Se autoStart è abilitato, o se non è il primo caricamento (cambio collection),
 				// ripristiniamo lo stato ON salvato.
 				if ((!firstLoad || autoStart) && wasOn)
@@ -458,11 +520,13 @@ void AuxDock::ScheduleStateEvent()
 
 AuxBar *AuxDock::FindBar(int aux, const QString &screenKey) const
 {
-	for (AuxBar *b : bars) {
+	// "aux" è la posizione nel pannello (prima le uscite con monitor, poi quelle solo di rete)
+	for (size_t i = 0; i < bars.size(); i++) {
+		AuxBar *b = bars[i];
 		if (!screenKey.isEmpty()) {
 			if (b->Key() == screenKey)
 				return b;
-		} else if (aux > 0 && b->Number() == aux) {
+		} else if (aux > 0 && (int)i + 1 == aux) {
 			return b;
 		}
 	}
@@ -487,9 +551,12 @@ static const char *ScaleName(AuxScaleMode m)
 void AuxDock::FillState(obs_data_t *out) const
 {
 	obs_data_array_t *arr = obs_data_array_create();
-	for (AuxBar *b : bars) {
+	for (size_t i = 0; i < bars.size(); i++) {
+		AuxBar *b = bars[i];
 		obs_data_t *it = obs_data_create();
-		obs_data_set_int(it, "aux", b->Number());
+		obs_data_set_int(it, "aux", (long long)i + 1);
+		obs_data_set_bool(it, "virtual", b->IsVirtual());
+		obs_data_set_string(it, "label", b->DefaultName().toUtf8().constData());
 		obs_data_set_string(it, "screen", b->Key().toUtf8().constData());
 		obs_data_set_string(it, "monitor", b->MonitorName().toUtf8().constData());
 		obs_data_set_string(it, "resolution", b->Resolution().toUtf8().constData());
@@ -518,6 +585,9 @@ void AuxDock::FillState(obs_data_t *out) const
 		obs_data_set_bool(it, "monitorPresent", b->MonitorPresent());
 		obs_data_set_bool(it, "identify", b->IsIdentifying());
 		obs_data_set_bool(it, "locked", b->IsLocked());
+		obs_data_set_bool(it, "ndi", b->NetActive(AuxNet::Protocol::Ndi));
+		obs_data_set_bool(it, "omt", b->NetActive(AuxNet::Protocol::Omt));
+		obs_data_set_string(it, "streamName", b->StreamName().toUtf8().constData());
 		obs_data_array_push_back(arr, it);
 		obs_data_release(it);
 	}
@@ -554,6 +624,9 @@ void AuxDock::FillState(obs_data_t *out) const
 	obs_data_set_array(out, "snapshots", snaps);
 	obs_data_array_release(snaps);
 	obs_data_set_string(out, "lastSnapshot", lastSnapshot.toUtf8().constData());
+	// Librerie di rete disponibili su questo computer (NDI: runtime installato dall'utente)
+	obs_data_set_bool(out, "ndiAvailable", AuxNet::NdiAvailable());
+	obs_data_set_bool(out, "omtAvailable", AuxNet::OmtAvailable());
 }
 
 AuxDock::ApiResult AuxDock::ApiSetSource(int aux, const QString &screenKey, const QString &spec)
@@ -600,6 +673,11 @@ AuxDock::ApiResult AuxDock::ApiSetOnAir(int aux, const QString &screenKey, int m
 		return r;
 	}
 	bool want = (mode == 2) ? !b->IsOn() : (mode == 1);
+	if (want && b->IsVirtual()) {
+		r.ok = false;
+		r.error = QStringLiteral("Network-only output: use SetNetwork");
+		return r;
+	}
 	if (want && !b->MonitorPresent()) {
 		r.ok = false;
 		r.error = QStringLiteral("Monitor not available");
@@ -666,7 +744,7 @@ AuxDock::ApiResult AuxDock::ApiSetIdentify(int aux, const QString &screenKey, in
 		r.error = QStringLiteral("Output locked");
 		return r;
 	}
-	if (want && !b->MonitorPresent()) {
+	if (want && !b->MonitorPresent() && !b->IsVirtual()) {
 		r.ok = false;
 		r.error = QStringLiteral("Monitor not available");
 		return r;
@@ -688,10 +766,38 @@ AuxDock::ApiResult AuxDock::ApiSetLock(int aux, const QString &screenKey, int mo
 	return r;
 }
 
+AuxDock::ApiResult AuxDock::ApiSetNetwork(int aux, const QString &screenKey, const QString &protocol, int mode)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	AuxNet::Protocol p;
+	if (protocol.compare(QStringLiteral("ndi"), Qt::CaseInsensitive) == 0) {
+		p = AuxNet::Protocol::Ndi;
+	} else if (protocol.compare(QStringLiteral("omt"), Qt::CaseInsensitive) == 0) {
+		p = AuxNet::Protocol::Omt;
+	} else {
+		r.ok = false;
+		r.error = QStringLiteral("Unknown protocol: ") + protocol;
+		return r;
+	}
+	bool want = (mode == 2) ? !b->NetActive(p) : (mode == 1);
+	QString err = b->SetNetwork(p, want, false);
+	if (!err.isEmpty()) {
+		r.ok = false;
+		r.error = err;
+	}
+	return r;
+}
+
 void AuxDock::IdentifyAll(bool on)
 {
 	for (AuxBar *b : bars)
-		if (!b->IsLocked() && (b->MonitorPresent() || !on))
+		if (!b->IsLocked() && (b->MonitorPresent() || b->IsVirtual() || !on))
 			b->SetIdentify(on);
 	UpdateDockControls();
 }
@@ -1016,4 +1122,54 @@ void AuxDock::OnSnapshotUpdateClicked()
 				  Tr("AuxOutputs.Dock.Snapshot.Overwrite").arg(name)) != QMessageBox::Yes)
 		return;
 	SaveSnapshot(name);
+}
+
+// ---- aux solo di rete
+
+// Impostazioni salvate per una barra appena creata (con monitor o solo di rete)
+void AuxDock::SetupBar(AuxBar *bar)
+{
+	const QString &k = bar->Key();
+	connect(bar, &AuxBar::changed, this, &AuxDock::ScheduleStateEvent);
+	bar->SetThumbRefresh(thumbRefresh);
+	bar->SetCustomName(names.value(k));
+	bar->AssignByName(assignments.value(k));
+	bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(k, int(AuxScaleMode::Fit))));
+	bar->SetLocked(lockedKeys.contains(k));
+	bar->RefreshSources();
+	bar->RestoreNetwork(ndiKeys.contains(k), omtKeys.contains(k));
+}
+
+void AuxDock::AddNetworkAux()
+{
+	int n = 1;
+	for (int x : netAuxes)
+		n = std::max(n, x + 1);
+	netAuxes.append(n);
+	RebuildBars();
+	ScheduleStateEvent();
+}
+
+void AuxDock::RemoveNetworkAux(AuxBar *bar)
+{
+	if (!bar || !bar->IsVirtual() || std::find(bars.begin(), bars.end(), bar) == bars.end())
+		return;
+	if (QMessageBox::question(this, Tr("AuxOutputs.Dock.RemoveNet.Title"),
+				  Tr("AuxOutputs.Dock.RemoveNet.Text").arg(bar->DisplayName())) != QMessageBox::Yes)
+		return;
+	const QString k = bar->Key();
+	netAuxes.removeAll(bar->Number());
+	assignments.remove(k);
+	names.remove(k);
+	scaleModes.remove(k);
+	lockedKeys.remove(k);
+	ndiKeys.remove(k);
+	omtKeys.remove(k);
+	// Toglie la barra dall'elenco prima di ricostruire, così SyncFromBars non la risalva
+	bars.erase(std::remove(bars.begin(), bars.end(), bar), bars.end());
+	barsLayout->removeWidget(bar);
+	bar->Shutdown(true);
+	delete bar;
+	RebuildBars();
+	ScheduleStateEvent();
 }

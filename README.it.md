@@ -36,6 +36,7 @@ Il pannello **Aux Outputs** contiene una barra per ogni monitor realmente colleg
   - *1:1 Centro*: risoluzione nativa al centro, senza scala
 - **Pulsante ID**: mostra su quell'uscita la schermata di identificazione e test (vedi sotto).
 - **Pulsante con il lucchetto**: blocca l'uscita (vedi sotto).
+- **Pulsanti NDI e OMT**: inviano l'uscita in rete (vedi sotto).
 - **Interruttore OFF / ON AIR**: apre o chiude l'uscita sul monitor.
 
 Cambiare sorgente o modalità di scala si applica **subito**, anche con l'uscita in onda.
@@ -57,7 +58,7 @@ Quando un aux è ON AIR, il plugin apre una finestra senza bordi che copre esatt
 - Finché una fonte è assegnata a un aux, il plugin la tiene **attiva** (per esempio una webcam resta aperta e un video continua a scorrere), anche se non è in Program.
 
 ### Rinominare le uscite
-**Doppio clic** su una barra per darle un nome (per esempio *Palco*, *Sala*, *Regia*). Lasciando il campo vuoto torna il nome predefinito `AUX n`. Il nome resta associato al monitor.
+**Doppio clic** su una barra per darle un nome (per esempio *Palco*, *Sala*, *Regia*). Lasciando il campo vuoto torna il nome predefinito `AUX n`. Il nome resta associato al monitor ed è anche il nome dello stream NDI/OMT dell'uscita. Anche il clic destro sulla barra offre *Rinomina…*.
 
 ### Identificazione e schermata di test
 Il pulsante **ID** di una barra, oppure **Identifica tutte le uscite** in cima al pannello, sostituisce l'immagine con una schermata di test disegnata alla risoluzione nativa del monitor:
@@ -87,6 +88,21 @@ In *Impostazioni > Tasti di scelta rapida* il plugin aggiunge, sotto *Aux Output
 - **Richiama snapshot 1–10**, nell'ordine dell'elenco
 
 Le uscite bloccate sono rispettate. Le combinazioni di tasti valgono per tutte le scene collection.
+
+### Uscite di rete (NDI / OMT)
+Ogni uscita può essere inviata anche in rete, con i pulsanti **NDI** e **OMT** della sua barra (verdi mentre inviano). Si può usare l'uno, l'altro o entrambi.
+
+- Lo stream ha la risoluzione e il frame rate del canvas di OBS e mostra esattamente quello che mostra l'uscita, schermata di identificazione compresa.
+- Funziona **indipendentemente dal monitor**: anche con l'uscita spenta o con il monitor scollegato.
+- **Nome in rete**: il nome dell'uscita (rinominala per dare allo stream un nome fisso), altrimenti `AUX n` / `NET n`. In rete compare come `COMPUTER (nome)`.
+- **Audio**, come fa DistroAV: con *Program* il mix principale di OBS (traccia 1); con una fonte singola che ha audio (media, cattura, VLC…) l'audio di quella fonte; scene, *Preview* e *Nero* vanno senza audio.
+- **NDI** viene inviato in NDI High Bandwidth e richiede il **runtime NDI** sul computer di OBS: installa [NDI Tools](https://ndi.video/tools/) (gratuito) e riavvia OBS. Se manca, attivando NDI compare un promemoria con il link per scaricarlo. NDI HX non è supportato.
+- **OMT** (Open Media Transport, open source) non richiede niente: le sue librerie si installano con il plugin.
+- Finché **nessun ricevitore è collegato**, lo stream non usa GPU né CPU: disegno e codifica partono quando qualcuno si collega.
+- Su Windows, la prima volta che parte uno stream il firewall può chiedere di autorizzare OBS: senza autorizzazione gli altri computer non vedono lo stream.
+
+### Uscite solo di rete
+**+ Aux di rete (NDI / OMT)**, in fondo al pannello, aggiunge un'uscita senza monitor chiamata `NET 1`, `NET 2`… (il numero non cambia mai). Ha sorgente, scala, ID (la schermata di test va in rete), blocco, NDI e OMT, ma non l'ON AIR. Clic destro sulla barra per rinominarla o rimuoverla. Le uscite solo di rete si salvano nella scene collection e fanno parte degli snapshot.
 
 ### Riconnessione dei monitor
 - Se scolleghi un monitor con l'uscita accesa, l'uscita si spegne subito, senza fermare OBS.
@@ -138,7 +154,7 @@ Riavvia OBS e apri il pannello da **Visualizza > Pannelli > Aux Outputs** (in in
 
 ## Limiti noti
 - **Linux non è supportato** (per ora).
-- **Solo video:** il plugin non gestisce l'audio.
+- **Audio solo sulle uscite di rete**, e non per le scene (vedi *Uscite di rete*); le uscite sui monitor sono solo video.
 - **Carico sulla scheda video:** ogni uscita ridisegna la scena in tempo reale, e lo stesso fanno i thumbnail in modalità *Tempo reale*. Con molte uscite e un canvas grande il carico sulla GPU cresce; abbassare la frequenza dei thumbnail lo riduce.
 - **Fonti sempre attive:** una fonte assegnata a una barra resta attiva anche con l'uscita spenta, perché il thumbnail la mostra.
 - **Nessun Take o transizione per aux:** il cambio di sorgente è un taglio netto.
@@ -180,8 +196,11 @@ In alternativa, GitHub Actions compila tutto: a ogni commit sul branch `main` pr
 - `src/aux_pattern.*`: la schermata di identificazione e test
 - `src/aux_hotkeys.*`: le hotkey di OBS
 - `src/aux_common.*`: funzioni comuni (testi, elenchi delle sorgenti)
+- `src/aux_net.*`: uscite di rete (NDI e OMT): cattura, audio e invio; in `src/ndi/` ci sono gli header pubblici dell'SDK NDI (MIT) e in `src/omt/` l'header di libomt (MIT)
 - `src/aux_websocket.*`: controllo remoto tramite obs-websocket (vendor `obs-aux-outputs`); `src/obs-websocket-api.h` è l'header ufficiale di obs-websocket
 - `data/locale/*.ini`: i testi dell'interfaccia (`en-US.ini` è la base e il ripiego, `it-IT.ini` la traduzione italiana)
 
 ## Licenza
 Vedi il file `LICENSE` (GNU GPL v2, come il template di partenza).
+
+Il supporto OMT usa libomt e libvmx di [Open Media Transport](https://github.com/openmediatransport) (licenza MIT, inclusa in `data/OMT-LICENSE.txt`). NDI® è un marchio registrato di Vizrt NDI AB; il plugin usa il runtime NDI installato dall'utente e non lo include.
