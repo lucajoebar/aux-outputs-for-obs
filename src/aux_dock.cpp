@@ -51,13 +51,12 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Realtime"), int(AuxThumbRefresh::Realtime));
 	thumbRefreshCombo->setCurrentIndex(thumbRefreshCombo->findData(int(thumbRefresh)));
 
-	auto *topRow = new QHBoxLayout;
+	// "ID tutte" e ⚙ chiudono la riga degli snapshot: tutta la parte alta del pannello sta su una riga
 	identifyAllButton = new QPushButton(Tr("AuxOutputs.Dock.IdentifyAll"), this);
 	identifyAllButton->setCheckable(true);
 	identifyAllButton->setToolTip(Tr("AuxOutputs.Dock.IdentifyAll.Tooltip"));
 	identifyAllButton->setStyleSheet(
 		QStringLiteral("QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
-	topRow->addWidget(identifyAllButton, 1);
 	auto *settingsButton = new QToolButton(this);
 	settingsButton->setText(QString::fromUtf8("\xE2\x9A\x99")); // ⚙
 	settingsButton->setToolTip(Tr("AuxOutputs.Dock.Settings"));
@@ -67,8 +66,6 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	auto *settingsMenu = new QMenu(settingsButton);
 	settingsButton->setMenu(settingsMenu);
 	connect(settingsMenu, &QMenu::aboutToShow, this, [this, settingsMenu]() { FillSettingsMenu(settingsMenu); });
-	topRow->addWidget(settingsButton);
-	lay->addLayout(topRow);
 	connect(identifyAllButton, &QPushButton::clicked, this, [this]() { IdentifyAll(!AnyIdentifying()); });
 
 	auto *snapRow = new QHBoxLayout;
@@ -95,6 +92,9 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	snapRow->addWidget(snapshotCombo, 1);
 	snapRow->addWidget(snapshotRecallButton);
 	snapRow->addWidget(snapshotMenuButton);
+	snapRow->addSpacing(6);
+	snapRow->addWidget(identifyAllButton);
+	snapRow->addWidget(settingsButton);
 	lay->addLayout(snapRow);
 	connect(snapshotRecallButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotRecallClicked);
 	UpdateSnapshotControls();
