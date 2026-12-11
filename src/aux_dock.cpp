@@ -67,7 +67,6 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	connect(settingsMenu, &QMenu::aboutToShow, this, [this, settingsMenu]() { FillSettingsMenu(settingsMenu); });
 
 	auto *snapRow = new QHBoxLayout;
-	snapRow->addWidget(new QLabel(Tr("AuxOutputs.Dock.Snapshots"), this));
 	snapshotCombo = new QComboBox(this);
 	snapshotCombo->setToolTip(Tr("AuxOutputs.Dock.Snapshots.Tooltip"));
 	snapshotCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
