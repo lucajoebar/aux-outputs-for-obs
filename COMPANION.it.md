@@ -35,12 +35,13 @@ Ogni richiesta che agisce su un'uscita la identifica con uno di questi campi:
 | `RecallSnapshot` | `name` oppure `index` | Richiama uno snapshot; `index` conta da 1 nell'ordine dell'elenco (1.0.0) |
 | `DeleteSnapshot` | `name` | Elimina uno snapshot (1.0.0) |
 | `RenameSnapshot` | `name`, `newName` | Rinomina uno snapshot, che resta nella stessa posizione dell'elenco (1.0.0) |
+| `SetNetworkResolution` | `aux` o `screen`, `resolution` (`"canvas"`, `"monitor"` oppure `"1920x1080"`) | Imposta la risoluzione dello stream NDI/OMT dell'uscita; lo stream non si interrompe (1.2.0) |
 | `SetNetwork` | `aux` o `screen`, `protocol` (`"ndi"` o `"omt"`), `on` facoltativo | Invia l'uscita in NDI o OMT, o la ferma; senza `on` inverte lo stato. Errori: `NDI runtime not installed`, `OMT libraries not available` (1.1.0) |
 
 Un'uscita **bloccata** rifiuta `SetSource`, `SetOnAir`, `SetScaleMode` e l'accensione di `SetIdentify` con l'errore `Output locked`; `AllOff` e `RecallSnapshot` la saltano. Solo `SetLock` la cambia.
 
 ### Funzioni
-`GetInfo` elenca in `features` cosa sa fare il plugin, per esempio `[{"name":"snapshots"}, …]`. I nomi sono `outputs`, `sources`, `onair`, `scale`, `alloff` (tutte le versioni) e `identify`, `lock`, `snapshots`, `hotkeys` (1.0.0), e `ndi`, `omt` (1.1.0). Le nuove richieste si aggiungono come funzioni senza cambiare `apiVersion`, così un client lavora sia con plugin più vecchi sia con plugin più nuovi; `apiVersion` cambia solo se una richiesta esistente cambia in modo incompatibile. Il plugin 0.7.0 non manda `features`: vale come le prime cinque.
+`GetInfo` elenca in `features` cosa sa fare il plugin, per esempio `[{"name":"snapshots"}, …]`. I nomi sono `outputs`, `sources`, `onair`, `scale`, `alloff` (tutte le versioni) e `identify`, `lock`, `snapshots`, `hotkeys` (1.0.0), `ndi`, `omt` (1.1.0) e `netresolution` (1.2.0). Le nuove richieste si aggiungono come funzioni senza cambiare `apiVersion`, così un client lavora sia con plugin più vecchi sia con plugin più nuovi; `apiVersion` cambia solo se una richiesta esistente cambia in modo incompatibile. Il plugin 0.7.0 non manda `features`: vale come le prime cinque.
 
 **`source`** è il nome esatto di una scena o fonte, oppure uno tra `"@program"`, `"@preview"` e `"@black"` (anche una stringa vuota significa nero).
 **`mode`** è `"fit"`, `"fill"`, `"stretch"` oppure `"center"`.
@@ -86,7 +87,10 @@ Ogni risposta contiene `"success": true`, oppure `"success": false` con un messa
       "label": "AUX 1",
       "ndi": true,
       "omt": false,
-      "streamName": "Palco"
+      "streamName": "Palco",
+      "netResolution": "canvas",
+      "netWidth": 1920,
+      "netHeight": 1080
     }
   ],
   "scenes":  [ {"name": "Scena 1"} ],
@@ -97,7 +101,7 @@ Ogni risposta contiene `"success": true`, oppure `"success": false` con un messa
   "omtAvailable": true
 }
 ```
-`sourceKind` è `black`, `program`, `preview`, `scene` oppure `source`. `wantsOn` è `true` quando l'uscita era accesa e aspetta il ritorno del suo monitor. Uno snapshot è `active` quando lo stato attuale di tutte le sue uscite coincide; `lastSnapshot` è l'ultimo richiamato o salvato. `identify`, `locked`, `snapshots` e `lastSnapshot` esistono dalla 1.0.0. `virtual` è `true` per le uscite solo di rete (`NET n`, `label` è il nome predefinito); `ndi`/`omt` dicono se l'uscita viene inviata con quel protocollo, con il nome in rete in `streamName`; `ndiAvailable` è `false` se sul computer di OBS manca il runtime NDI. Questi campi esistono dalla 1.1.0.
+`sourceKind` è `black`, `program`, `preview`, `scene` oppure `source`. `wantsOn` è `true` quando l'uscita era accesa e aspetta il ritorno del suo monitor. Uno snapshot è `active` quando lo stato attuale di tutte le sue uscite coincide; `lastSnapshot` è l'ultimo richiamato o salvato. `identify`, `locked`, `snapshots` e `lastSnapshot` esistono dalla 1.0.0. `virtual` è `true` per le uscite solo di rete (`NET n`, `label` è il nome predefinito); `ndi`/`omt` dicono se l'uscita viene inviata con quel protocollo, con il nome in rete in `streamName`; `ndiAvailable` è `false` se sul computer di OBS manca il runtime NDI. Questi campi esistono dalla 1.1.0; `netResolution` (`canvas`, `monitor` o `LxA`) con le misure risultanti `netWidth`/`netHeight` dalla 1.2.0.
 
 ## Evento
 `AuxStateChanged` viene emesso un attimo dopo **qualsiasi** cambiamento: anche se avviene dal pannello, quando cambiano i monitor e quando scene o fonti vengono aggiunte, rinominate o rimosse. I dati hanno la stessa forma della risposta di `GetState` (senza `success`).

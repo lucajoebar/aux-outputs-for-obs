@@ -17,19 +17,21 @@ Works on **Windows 10/11 (64-bit)** and **macOS 13 or later** (Apple Silicon and
 ### One bar per monitor
 The **Aux Outputs** dock contains one bar for every monitor that is actually connected, ordered left to right according to the screens' positions. With four video outputs you get four bars; with two you get two.
 
-- The monitor showing the main OBS window is **excluded**, so you don't cover the interface by accident. The checkbox *Include the monitor OBS is on* adds it back (handy for testing with a single screen).
+- The monitor showing the main OBS window is **excluded**, so you don't cover the interface by accident. The option *Include the monitor OBS is on*, in the **⚙** menu at the top of the dock, adds it back (handy for testing with a single screen).
 - The number of bars **follows your monitors in real time**: if you plug in or unplug a projector, the dock updates by itself after about half a second.
 
 ### What each bar contains
-- **Thumbnail** on the left, with the monitor's real aspect ratio. Its border is grey when the output is off, **red when it is on air** and **yellow while the identify screen is shown**. The thumbnail always shows the selected source, even when the output is off, so you can check it before sending it out. How often it is redrawn is set by the dock's *Thumbnails* selector (see below).
-- **Title**: the output's name plus the monitor's name and resolution (for example `AUX 2 · DELL U2723QE (3840×2160)`).
+- **Thumbnail** on the left, with the monitor's real aspect ratio. Its border is grey when the output is off, **red when it is on air** and **yellow while the identify screen is shown**. The thumbnail always shows the selected source, even when the output is off, so you can check it before sending it out. How often it is redrawn is set in the **⚙** menu (see below).
+- **First row**: the title (output name, monitor name and resolution), which is shortened with "…" when the dock is narrow (the full text appears on hover), then small **NDI**, **OMT**, **ID** and **padlock** buttons and the **⋯** menu.
+- **Second row**: the source menu over the whole width and the **OFF / ON AIR** switch.
+- **⋯ menu** (also with a right-click on the bar): *Scale*, *Network resolution*, *Rename…* and, for network-only outputs, *Remove…*.
 - **Source menu**, with these entries:
   - *Black*
   - *[OBS] Program*: the same picture as OBS's Program, transitions included
   - *[OBS] Preview*: the Preview in Studio Mode; outside Studio Mode it shows the current scene
   - *[Scene] …*: any scene (groups are excluded)
   - *[Source] …*: any source that has video (cameras, captures, media, browser sources…)
-- **Scale mode**, for when the monitor's resolution differs from the canvas:
+- **Scale** (in the ⋯ menu), for when the monitor's resolution differs from the canvas:
   - *Fit*: keeps the aspect ratio without cropping, with black bars if needed
   - *Fill*: covers the whole screen keeping the aspect ratio, cropping the excess
   - *Stretch*: fills the whole screen by distorting the picture
@@ -42,7 +44,7 @@ The **Aux Outputs** dock contains one bar for every monitor that is actually con
 Changing the source or the scale mode takes effect **immediately**, even while the output is on air.
 
 ### Thumbnail refresh rate
-A single selector at the top of the dock, **Thumbnails**, sets how often all the thumbnails are redrawn:
+The **Thumbnails** entry of the **⚙** menu sets how often all the thumbnails are redrawn:
 
 - *Static*: redrawn only when something changes (source, scale mode, resizing). Lowest cost.
 - *1 Hz*: once per second (**default**). Enough to confirm you selected the right thing.
@@ -61,7 +63,7 @@ When an aux is ON AIR, the plugin opens a borderless window that covers exactly 
 **Double-click** a bar to give it a name (for example *Stage*, *Hall*, *Control room*). Leaving the field empty restores the default `AUX n` name. The name stays attached to the monitor, and is also the name of the output's NDI/OMT stream. Right-clicking the bar offers *Rename…* too.
 
 ### Identify and test screen
-The **ID** button of a bar, or **Identify all outputs** at the top of the dock, replaces the picture with a test screen drawn at the monitor's native resolution:
+The **ID** button of a bar, or **Identify all outputs** in the **⚙** menu (the gear turns yellow while identify screens are on), replaces the picture with a test screen drawn at the monitor's native resolution:
 
 - the output number in large type (`AUX 2`), its name and the monitor's name and resolution, so you see at once which cable goes where;
 - a grid, a 1-pixel border with marked corners (all four must be visible on the screen), a centre circle and cross to spot distortion and offsets, and 75% color bars.
@@ -92,7 +94,7 @@ Locked outputs are respected. The key combinations are the same for every scene 
 ### Network outputs (NDI / OMT)
 Every output can also be sent to the network, with the **NDI** and **OMT** buttons on its bar (green while sending). You can use one, the other or both.
 
-- The stream has OBS's canvas resolution and frame rate and shows exactly what the output shows, identify screen included.
+- The stream shows exactly what the output shows, identify screen included, at OBS's frame rate. Its **resolution** is chosen per output in *⋯ > Network resolution*: same as the canvas (default), same as the monitor, 3840×2160, 1920×1080, 1280×720, vertical 1080×1920 or 2160×3840, or a custom size. The source fits it with the output's scale mode; changing it does not restart the stream. Below the canvas size the load drops; above it the picture is only enlarged.
 - It runs **independently of the monitor**: also while the output is off, or when its monitor is unplugged.
 - **Network name**: the output's name (rename the output to give the stream a fixed name), otherwise `AUX n` / `NET n`. On the network it appears as `COMPUTER (name)`.
 - **Audio**, as DistroAV does: with *Program* the main OBS mix (track 1); with a single source that has audio (media, capture, VLC…) the audio of that source; scenes, *Preview* and *Black* are sent without audio.
@@ -144,7 +146,7 @@ Restart OBS and open the dock from **View > Docks > Aux Outputs**.
 
 ## How to use it
 1. Connect your projectors and open **Aux Outputs**.
-2. Press **Identify all outputs** to see which projector is which and check framing and edges; press it again to finish.
+2. Choose **⚙ > Identify all outputs** to see which projector is which and check framing and edges; choose it again to finish.
 3. Pick a source in each bar's menu and check it in the thumbnail.
 4. Press **OFF** to put the output on air on the monitor.
 5. Change the source whenever you like: the output updates instantly.
@@ -167,7 +169,7 @@ Preview and Take for each aux, per-aux transitions and freeze; a region of the c
 
 ## Troubleshooting
 - **I can't see the dock:** restart OBS and check *View > Docks*. If it is missing, make sure OBS is version 33.0 or later. The OBS log says `compiled with newer libobs` when OBS is too old for the plugin.
-- **I can't see any bar:** you have a single monitor, or the others are not recognized by the system. Tick *Include the monitor OBS is on* to try it out.
+- **I can't see any bar:** you have a single monitor, or the others are not recognized by the system. Tick *⚙ > Include the monitor OBS is on* to try it out.
 - **The output is black:** the selected source no longer exists or has no video yet. Pick the source again from the menu.
 - **An output doesn't turn on at startup:** enable *Turn outputs on when OBS starts*.
 - **An output ignores Companion, snapshots or hotkeys:** it is locked; unlock it with the padlock.
