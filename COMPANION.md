@@ -35,12 +35,13 @@ Every request that acts on an output identifies it with one of:
 | `RecallSnapshot` | `name` or `index` | Restores a snapshot; `index` counts from 1 in the order of the list (1.0.0) |
 | `DeleteSnapshot` | `name` | Deletes a snapshot (1.0.0) |
 | `RenameSnapshot` | `name`, `newName` | Renames a snapshot, keeping its place in the list (1.0.0) |
+| `SetNetworkResolution` | `aux` or `screen`, `resolution` (`"canvas"`, `"monitor"` or `"1920x1080"`) | Sets the resolution of the output's NDI/OMT stream; the stream keeps running (1.2.0) |
 | `SetNetwork` | `aux` or `screen`, `protocol` (`"ndi"` or `"omt"`), optional `on` | Sends the output over NDI or OMT, or stops it; without `on` it toggles. Errors: `NDI runtime not installed`, `OMT libraries not available` (1.1.0) |
 
 A **locked** output refuses `SetSource`, `SetOnAir`, `SetScaleMode` and turning on `SetIdentify` with the error `Output locked`; `AllOff` and `RecallSnapshot` skip it. Only `SetLock` changes it.
 
 ### Features
-`GetInfo` lists what the plugin can do in `features`, for example `[{"name":"snapshots"}, …]`. The names are `outputs`, `sources`, `onair`, `scale`, `alloff` (all versions), and `identify`, `lock`, `snapshots`, `hotkeys` (1.0.0), and `ndi`, `omt` (1.1.0). New requests are added as features without changing `apiVersion`, so a client can work with older and newer plugins; `apiVersion` only changes if an existing request changes in an incompatible way. Plugin 0.7.0 sends no `features`: treat it as the first five.
+`GetInfo` lists what the plugin can do in `features`, for example `[{"name":"snapshots"}, …]`. The names are `outputs`, `sources`, `onair`, `scale`, `alloff` (all versions), and `identify`, `lock`, `snapshots`, `hotkeys` (1.0.0), `ndi`, `omt` (1.1.0) and `netresolution` (1.2.0). New requests are added as features without changing `apiVersion`, so a client can work with older and newer plugins; `apiVersion` only changes if an existing request changes in an incompatible way. Plugin 0.7.0 sends no `features`: treat it as the first five.
 
 **`source`** is the exact name of a scene or source, or one of `"@program"`, `"@preview"`, or `"@black"` (an empty string also means black).
 **`mode`** is `"fit"`, `"fill"`, `"stretch"` or `"center"`.
@@ -86,7 +87,10 @@ Every response contains `"success": true`, or `"success": false` with an `"error
       "label": "AUX 1",
       "ndi": true,
       "omt": false,
-      "streamName": "Stage"
+      "streamName": "Stage",
+      "netResolution": "canvas",
+      "netWidth": 1920,
+      "netHeight": 1080
     }
   ],
   "scenes":  [ {"name": "Scene 1"} ],
@@ -97,7 +101,7 @@ Every response contains `"success": true`, or `"success": false` with an `"error
   "omtAvailable": true
 }
 ```
-`sourceKind` is `black`, `program`, `preview`, `scene` or `source`. `wantsOn` is `true` when the output was on and is waiting for its monitor to come back. A snapshot is `active` when the current state of all its outputs matches it; `lastSnapshot` is the one recalled or saved last. `identify`, `locked`, `snapshots` and `lastSnapshot` exist from 1.0.0. `virtual` is `true` for network-only outputs (`NET n`, `label` is the default name); `ndi`/`omt` tell whether the output is being sent over that protocol, with the network name in `streamName`; `ndiAvailable` is `false` when the NDI runtime is not installed on the OBS computer. These fields exist from 1.1.0.
+`sourceKind` is `black`, `program`, `preview`, `scene` or `source`. `wantsOn` is `true` when the output was on and is waiting for its monitor to come back. A snapshot is `active` when the current state of all its outputs matches it; `lastSnapshot` is the one recalled or saved last. `identify`, `locked`, `snapshots` and `lastSnapshot` exist from 1.0.0. `virtual` is `true` for network-only outputs (`NET n`, `label` is the default name); `ndi`/`omt` tell whether the output is being sent over that protocol, with the network name in `streamName`; `ndiAvailable` is `false` when the NDI runtime is not installed on the OBS computer. These fields exist from 1.1.0; `netResolution` (`canvas`, `monitor` or `WxH`) with the resulting `netWidth`/`netHeight` from 1.2.0.
 
 ## Event
 `AuxStateChanged` is emitted a moment after **any** change, including changes made from the dock itself, when monitors change, and when scenes or sources are added, renamed or removed. Its data has the same shape as the `GetState` response (without `success`).

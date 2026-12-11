@@ -3,6 +3,7 @@
 #include <obs-frontend-api.h>
 #include <util/base.h>
 #include <QPointer>
+#include <QTimer>
 
 #include "aux_dock.hpp"
 #include "aux_hotkeys.hpp"
@@ -30,6 +31,14 @@ static void on_frontend_event(enum obs_frontend_event ev, void *)
 	switch (ev) {
 	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
 		g_dock->RebuildBars();
+		// Solo per le prove dell'interfaccia
+		if (qEnvironmentVariableIsSet("AUX_UI_SNAPSHOT_DIR")) {
+			QPointer<AuxDock> d = g_dock;
+			QTimer::singleShot(3000, d, [d]() {
+				if (d)
+					d->DebugSnapshots(qEnvironmentVariable("AUX_UI_SNAPSHOT_DIR"));
+			});
+		}
 		break;
 	case OBS_FRONTEND_EVENT_SCENE_LIST_CHANGED:
 		g_dock->RefreshSources();

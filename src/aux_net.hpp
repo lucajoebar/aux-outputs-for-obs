@@ -60,6 +60,8 @@ public:
 
 	void SetSource(obs_source_t *src, AuxAudioMode audio);
 	void SetScaleMode(AuxScaleMode mode);
+	// Risoluzione dello stream; 0×0 = quella del canvas. Cambia al frame successivo, senza riavvio.
+	void SetResolution(uint32_t cx, uint32_t cy);
 	// Schermata di test (non posseduta): come AuxOutput::SetPattern.
 	void SetPattern(gs_texture_t *tex);
 
@@ -114,6 +116,7 @@ private:
 	obs_source_t *source = nullptr; // riferimento forte
 	gs_texture_t *pattern = nullptr;
 	AuxScaleMode scaleMode = AuxScaleMode::Fit;
+	uint32_t outCx = 0, outCy = 0; // 0 = canvas
 
 	// Thread grafico
 	static constexpr int kStages = 3;

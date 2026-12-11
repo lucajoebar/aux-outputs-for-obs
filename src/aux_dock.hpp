@@ -4,6 +4,7 @@
 
 #include <QFrame>
 #include <QMap>
+#include <QSize>
 #include <QPointer>
 #include <QSet>
 #include <QScreen>
@@ -20,6 +21,7 @@ class QLabel;
 class QMouseEvent;
 class QPushButton;
 class QMenu;
+class QToolButton;
 class QAction;
 class QScreen;
 class QVBoxLayout;
@@ -28,6 +30,9 @@ class AuxDock : public QWidget {
 	Q_OBJECT
 public:
 	explicit AuxDock(QWidget *parent = nullptr);
+	// Solo per le prove (variabile d'ambiente AUX_UI_SNAPSHOT_DIR): prepara uscite di esempio e
+	// salva immagini del pannello a varie larghezze
+	void DebugSnapshots(const QString &dir);
 	~AuxDock() override;
 
 	void Save(obs_data_t *data);
@@ -48,6 +53,8 @@ public:
 	ApiResult ApiSetIdentify(int aux, const QString &screenKey, int mode); // 0 off, 1 on, 2 toggle
 	ApiResult ApiSetLock(int aux, const QString &screenKey, int mode);     // 0 off, 1 on, 2 toggle
 	// protocol: "ndi" o "omt"; mode 0 off, 1 on, 2 toggle
+	// resolution: "canvas", "monitor" oppure "1920x1080"
+	ApiResult ApiSetNetworkResolution(int aux, const QString &screenKey, const QString &resolution);
 	ApiResult ApiSetNetwork(int aux, const QString &screenKey, const QString &protocol, int mode);
 
 	// ---- Snapshot: stato di tutte le uscite, salvato nella scene collection ----
@@ -108,19 +115,21 @@ private:
 	QCheckBox *autoStartOnLaunch;
 	QLabel *emptyLabel;
 	QPushButton *addNetButton = nullptr;
-	QList<int> netAuxes; // aux solo di rete: numeri NET stabili, nell'ordine di creazione
+	void FillSettingsMenu(QMenu *menu); // ⚙: impostazioni del pannello
+	QList<int> netAuxes;                // aux solo di rete: numeri NET stabili, nell'ordine di creazione
 	static QString NetKey(int n) { return QStringLiteral("net:%1").arg(n); }
 	void SetupBar(AuxBar *bar);
 	QVBoxLayout *barsLayout;
 	std::vector<AuxBar *> bars;
-	QMap<QString, QString> assignments; // chiave monitor -> nome sorgente o id speciale
-	QMap<QString, QString> names;       // chiave monitor -> nome personalizzato dell'uscita
-	QMap<QString, int> scaleModes;      // chiave monitor -> modalità scala (0=Fit, 1=Fill, 2=Stretch, 3=Center)
-	QSet<QString> onKeys;               // monitor che l'utente voleva accesi
-	QSet<QString> lockedKeys;           // uscite bloccate
-	QSet<QString> ndiKeys;              // uscite con l'invio NDI attivato
-	QSet<QString> omtKeys;              // uscite con l'invio OMT attivato
-	QPushButton *identifyAllButton = nullptr;
+	QMap<QString, QString> assignments;    // chiave monitor -> nome sorgente o id speciale
+	QMap<QString, QString> names;          // chiave monitor -> nome personalizzato dell'uscita
+	QMap<QString, QSize> netResolutions;   // chiave -> risoluzione di rete (0×0 canvas, -1×-1 monitor)
+	QMap<QString, int> scaleModes;         // chiave monitor -> modalità scala (0=Fit, 1=Fill, 2=Stretch, 3=Center)
+	QSet<QString> onKeys;                  // monitor che l'utente voleva accesi
+	QSet<QString> lockedKeys;              // uscite bloccate
+	QSet<QString> ndiKeys;                 // uscite con l'invio NDI attivato
+	QSet<QString> omtKeys;                 // uscite con l'invio OMT attivato
+	QToolButton *settingsButton = nullptr; // ⚙: impostazioni e "Identifica tutte"
 	QList<Snapshot> snapshots;
 	QString lastSnapshot; // ultimo snapshot richiamato o salvato
 	QComboBox *snapshotCombo = nullptr;

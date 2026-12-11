@@ -17,19 +17,21 @@ Funziona su **Windows 10/11 (64 bit)** e **macOS 13 o successivo** (Apple Silico
 ### Una barra per ogni monitor
 Il pannello **Aux Outputs** contiene una barra per ogni monitor realmente collegato, ordinate da sinistra a destra secondo la posizione degli schermi. Con quattro uscite video avrai quattro barre, con due ne avrai due.
 
-- Il monitor su cui si trova la finestra principale di OBS è **escluso** per evitare di coprire l'interfaccia per sbaglio. La casella *Includi il monitor su cui si trova OBS* lo aggiunge (utile per provare con un solo schermo).
+- Il monitor su cui si trova la finestra principale di OBS è **escluso** per evitare di coprire l'interfaccia per sbaglio. L'opzione *Includi il monitor su cui si trova OBS*, nel menu **⚙** in cima al pannello, lo aggiunge (utile per provare con un solo schermo).
 - Il numero di barre **segue i monitor in tempo reale**: se colleghi o scolleghi un proiettore, il pannello si aggiorna da solo dopo circa mezzo secondo.
 
 ### Cosa contiene ogni barra
-- **Thumbnail** a sinistra, con le proporzioni reali del monitor. Il bordo è grigio quando l'uscita è spenta, **rosso quando è in onda** e **giallo durante la schermata di identificazione**. Il thumbnail mostra sempre la sorgente scelta, anche a uscita spenta, così puoi controllarla prima di mandarla. La frequenza con cui si aggiorna dipende dal selettore *Anteprime* del pannello (vedi sotto).
-- **Titolo**: nome dell'uscita, nome e risoluzione del monitor (per esempio `AUX 2 · DELL U2723QE (3840×2160)`).
+- **Thumbnail** a sinistra, con le proporzioni reali del monitor. Il bordo è grigio quando l'uscita è spenta, **rosso quando è in onda** e **giallo durante la schermata di identificazione**. Il thumbnail mostra sempre la sorgente scelta, anche a uscita spenta, così puoi controllarla prima di mandarla. La frequenza con cui si aggiorna si sceglie nel menu **⚙** (vedi sotto).
+- **Prima riga**: il titolo (nome dell'uscita, nome e risoluzione del monitor), che si accorcia con "…" quando il pannello è stretto (il testo completo compare passandoci sopra), poi i piccoli pulsanti **NDI**, **OMT**, **ID** e **lucchetto** e il menu **⋯**.
+- **Seconda riga**: il menu della sorgente a tutta larghezza e l'interruttore **OFF / ON AIR**.
+- **Menu ⋯** (anche con il clic destro sulla barra): *Scala*, *Risoluzione di rete*, *Rinomina…* e, per le uscite solo di rete, *Rimuovi…*.
 - **Menu della sorgente**, con queste voci:
   - *Nero*
   - *[OBS] Program*: la stessa immagine del Program di OBS, transizioni comprese
   - *[OBS] Preview*: il Preview in modalità Studio; fuori dalla modalità Studio mostra la scena corrente
   - *[Scena] …*: una qualsiasi scena (i gruppi sono esclusi)
   - *[Fonte] …*: una qualsiasi fonte con video (camere, acquisizioni, media, browser…)
-- **Modalità di scala**, per quando la risoluzione del monitor è diversa da quella del canvas:
+- **Scala** (nel menu ⋯), per quando la risoluzione del monitor è diversa da quella del canvas:
   - *Adatta (Fit)*: mantiene le proporzioni senza tagliare, con bande nere se serve
   - *Riempi (Fill)*: copre tutto lo schermo mantenendo le proporzioni, tagliando gli eccessi
   - *Estendi (Stretch)*: occupa tutto lo schermo deformando l'immagine
@@ -42,7 +44,7 @@ Il pannello **Aux Outputs** contiene una barra per ogni monitor realmente colleg
 Cambiare sorgente o modalità di scala si applica **subito**, anche con l'uscita in onda.
 
 ### Frequenza di aggiornamento dei thumbnail
-Un unico selettore in cima al pannello, **Anteprime**, decide ogni quanto vengono ridisegnati tutti i thumbnail:
+La voce **Thumbnail** del menu **⚙** decide ogni quanto vengono ridisegnati tutti i thumbnail:
 
 - *Statiche*: si aggiornano solo quando cambia qualcosa (sorgente, modalità di scala, ridimensionamento). Costo minimo.
 - *1 Hz*: una volta al secondo (**predefinito**). Basta per verificare di aver scelto la cosa giusta.
@@ -61,7 +63,7 @@ Quando un aux è ON AIR, il plugin apre una finestra senza bordi che copre esatt
 **Doppio clic** su una barra per darle un nome (per esempio *Palco*, *Sala*, *Regia*). Lasciando il campo vuoto torna il nome predefinito `AUX n`. Il nome resta associato al monitor ed è anche il nome dello stream NDI/OMT dell'uscita. Anche il clic destro sulla barra offre *Rinomina…*.
 
 ### Identificazione e schermata di test
-Il pulsante **ID** di una barra, oppure **Identifica tutte le uscite** in cima al pannello, sostituisce l'immagine con una schermata di test disegnata alla risoluzione nativa del monitor:
+Il pulsante **ID** di una barra, oppure **Identifica tutte le uscite** nel menu **⚙** (l'ingranaggio diventa giallo mentre le schermate sono accese), sostituisce l'immagine con una schermata di test disegnata alla risoluzione nativa del monitor:
 
 - il numero dell'uscita in grande (`AUX 2`), il suo nome, il nome e la risoluzione del monitor, così vedi subito quale cavo va dove;
 - una griglia, un bordo di 1 pixel con gli angoli marcati (devono vedersi tutti e quattro), un cerchio e una croce al centro per scoprire deformazioni e decentramenti, e le barre colore al 75%.
@@ -92,7 +94,7 @@ Le uscite bloccate sono rispettate. Le combinazioni di tasti valgono per tutte l
 ### Uscite di rete (NDI / OMT)
 Ogni uscita può essere inviata anche in rete, con i pulsanti **NDI** e **OMT** della sua barra (verdi mentre inviano). Si può usare l'uno, l'altro o entrambi.
 
-- Lo stream ha la risoluzione e il frame rate del canvas di OBS e mostra esattamente quello che mostra l'uscita, schermata di identificazione compresa.
+- Lo stream mostra esattamente quello che mostra l'uscita, schermata di identificazione compresa, al frame rate di OBS. La **risoluzione** si sceglie per ogni uscita in *⋯ > Risoluzione di rete*: come il canvas (predefinita), come il monitor, 3840×2160, 1920×1080, 1280×720, verticale 1080×1920 o 2160×3840, oppure una misura personalizzata. La sorgente si adatta con la scala dell'uscita; cambiarla non riavvia lo stream. Sotto la risoluzione del canvas il carico scende; sopra l'immagine viene solo ingrandita.
 - Funziona **indipendentemente dal monitor**: anche con l'uscita spenta o con il monitor scollegato.
 - **Nome in rete**: il nome dell'uscita (rinominala per dare allo stream un nome fisso), altrimenti `AUX n` / `NET n`. In rete compare come `COMPUTER (nome)`.
 - **Audio**, come fa DistroAV: con *Program* il mix principale di OBS (traccia 1); con una fonte singola che ha audio (media, cattura, VLC…) l'audio di quella fonte; scene, *Preview* e *Nero* vanno senza audio.
@@ -144,7 +146,7 @@ Riavvia OBS e apri il pannello da **Visualizza > Pannelli > Aux Outputs** (in in
 
 ## Come si usa
 1. Collega i proiettori e apri **Aux Outputs**.
-2. Premi **Identifica tutte le uscite** per vedere quale proiettore è quale e controllare inquadratura e bordi; premilo di nuovo per finire.
+2. Scegli **⚙ > Identifica tutte le uscite** per vedere quale proiettore è quale e controllare inquadratura e bordi; sceglilo di nuovo per finire.
 3. Scegli una sorgente nel menu di ogni barra e controllala nel thumbnail.
 4. Premi **OFF** per portare l'uscita in onda sul monitor.
 5. Cambia sorgente quando vuoi: l'uscita si aggiorna all'istante.
@@ -167,7 +169,7 @@ Preview e Take per ogni aux, transizioni per aux e freeze; una regione del canva
 
 ## Problemi comuni
 - **Non vedo il pannello:** riavvia OBS e controlla *Visualizza > Pannelli*. Se manca, verifica che OBS sia alla versione 33.0 o successiva. Se OBS è troppo vecchio per il plugin, nel log compare `compiled with newer libobs`.
-- **Non vedo nessuna barra:** hai un solo monitor, oppure gli altri non sono riconosciuti dal sistema. Spunta *Includi il monitor su cui si trova OBS* per provare.
+- **Non vedo nessuna barra:** hai un solo monitor, oppure gli altri non sono riconosciuti dal sistema. Spunta *⚙ > Includi il monitor su cui si trova OBS* per provare.
 - **L'uscita è nera:** la sorgente scelta non esiste più o non ha ancora video. Riseleziona la sorgente dal menu.
 - **Un'uscita non si riaccende all'avvio:** attiva *Attiva le uscite all'avvio di OBS*.
 - **Un'uscita ignora Companion, snapshot o hotkey:** è bloccata; sbloccala con il lucchetto.

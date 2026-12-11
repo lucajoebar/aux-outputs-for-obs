@@ -1,4 +1,5 @@
 #include "aux_output.hpp"
+#include "plugin-support.h"
 #include "aux_pattern.hpp"
 
 #include <QCloseEvent>
@@ -9,6 +10,9 @@
 #include <QWindow>
 #include <graphics/graphics.h>
 #include <graphics/vec4.h>
+#if !defined(_WIN32) && !defined(__APPLE__)
+#include <obs-nix-platform.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -165,7 +169,13 @@ void AuxOutput::CreateDisplay()
 #elif defined(__APPLE__)
 	info.window.view = (id)winId();
 #else
-#error "Linux: da implementare (X11/Wayland)"
+	// Linux: solo X11 (su Wayland OBS non può disegnare in una finestra figlia esterna)
+	if (obs_get_nix_platform() != OBS_NIX_PLATFORM_X11_EGL) {
+		obs_log(LOG_WARNING, "uscita su monitor non disponibile: su Linux serve X11 (non Wayland)");
+		return;
+	}
+	info.window.id = (uint32_t)winId();
+	info.window.display = obs_get_nix_platform_display();
 #endif
 	display = obs_display_create(&info, 0xFF000000);
 	if (display)

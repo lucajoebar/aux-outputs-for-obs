@@ -7,6 +7,10 @@
 #include <util/base.h>
 
 #include <QCheckBox>
+#include <QCoreApplication>
+#include <QFile>
+#include <QDockWidget>
+#include <QDir>
 #include <QComboBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -17,8 +21,10 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QSignalBlocker>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -35,38 +41,38 @@ static const char *kSignals[] = {"source_create", "source_destroy", "source_remo
 AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 {
 	auto *lay = new QVBoxLayout(this);
+	// Impostazioni che si toccano di rado: stanno nel menu ⚙. Questi controlli (nascosti) ne
+	// tengono lo stato, così salvataggio e segnali restano quelli di sempre.
 	includeMain = new QCheckBox(Tr("AuxOutputs.Dock.IncludeMain"), this);
-	lay->addWidget(includeMain);
-
+	includeMain->setVisible(false);
 	autoStartOnLaunch = new QCheckBox(Tr("AuxOutputs.Dock.AutoStart"), this);
-	autoStartOnLaunch->setToolTip(Tr("AuxOutputs.Dock.AutoStart.Tooltip"));
-	lay->addWidget(autoStartOnLaunch);
-
-	auto *thumbRow = new QHBoxLayout;
-	thumbRow->addWidget(new QLabel(Tr("AuxOutputs.Dock.Thumbs"), this));
+	autoStartOnLaunch->setVisible(false);
 	thumbRefreshCombo = new QComboBox(this);
+	thumbRefreshCombo->setVisible(false);
 	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Static"), int(AuxThumbRefresh::Static));
 	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Hz1"), int(AuxThumbRefresh::Hz1));
 	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Hz5"), int(AuxThumbRefresh::Hz5));
 	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Realtime"), int(AuxThumbRefresh::Realtime));
 	thumbRefreshCombo->setCurrentIndex(thumbRefreshCombo->findData(int(thumbRefresh)));
-	thumbRefreshCombo->setToolTip(Tr("AuxOutputs.Thumbs.Tooltip"));
-	thumbRow->addWidget(thumbRefreshCombo, 1);
-	lay->addLayout(thumbRow);
 
-	identifyAllButton = new QPushButton(Tr("AuxOutputs.Dock.IdentifyAll"), this);
-	identifyAllButton->setCheckable(true);
-	identifyAllButton->setToolTip(Tr("AuxOutputs.Dock.IdentifyAll.Tooltip"));
-	identifyAllButton->setStyleSheet(
-		QStringLiteral("QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
-	lay->addWidget(identifyAllButton);
-	connect(identifyAllButton, &QPushButton::clicked, this, [this]() { IdentifyAll(!AnyIdentifying()); });
+	// ⚙ chiude la riga degli snapshot: tutta la parte alta del pannello sta su una riga
+	settingsButton = new QToolButton(this);
+	settingsButton->setText(QString::fromUtf8("\xE2\x9A\x99")); // ⚙
+	settingsButton->setToolTip(Tr("AuxOutputs.Dock.Settings"));
+	settingsButton->setPopupMode(QToolButton::InstantPopup);
+	settingsButton->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0; }"));
+	settingsButton->setMinimumWidth(30);
+	auto *settingsMenu = new QMenu(settingsButton);
+	settingsButton->setMenu(settingsMenu);
+	connect(settingsMenu, &QMenu::aboutToShow, this, [this, settingsMenu]() { FillSettingsMenu(settingsMenu); });
 
 	auto *snapRow = new QHBoxLayout;
-	snapRow->addWidget(new QLabel(Tr("AuxOutputs.Dock.Snapshots"), this));
 	snapshotCombo = new QComboBox(this);
 	snapshotCombo->setToolTip(Tr("AuxOutputs.Dock.Snapshots.Tooltip"));
 	snapshotCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	// Non si allarga quanto il testo più lungo: non deve essere lui a decidere la larghezza del pannello
+	snapshotCombo->setMinimumContentsLength(6);
+	snapshotCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 	snapshotRecallButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Recall"), this);
 	// QPushButton con menu: disegna la freccia accanto al testo (QToolButton la sovrappone)
 	snapshotMenuButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Manage"), this);
@@ -86,6 +92,8 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	snapRow->addWidget(snapshotCombo, 1);
 	snapRow->addWidget(snapshotRecallButton);
 	snapRow->addWidget(snapshotMenuButton);
+	snapRow->addSpacing(6);
+	snapRow->addWidget(settingsButton);
 	lay->addLayout(snapRow);
 	connect(snapshotRecallButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotRecallClicked);
 	UpdateSnapshotControls();
@@ -216,6 +224,10 @@ void AuxDock::SyncFromBars()
 		else
 			names[k] = b->CustomName();
 		scaleModes[k] = int(b->CurrentScaleMode());
+		if (b->NetResolutionSetting().isNull())
+			netResolutions.remove(k);
+		else
+			netResolutions[k] = b->NetResolutionSetting();
 		if (b->IsLocked())
 			lockedKeys.insert(k);
 		else
@@ -341,6 +353,8 @@ void AuxDock::Save(obs_data_t *data)
 		keys.insert(it.key());
 	for (auto it = scaleModes.constBegin(); it != scaleModes.constEnd(); ++it)
 		keys.insert(it.key());
+	for (auto it = netResolutions.constBegin(); it != netResolutions.constEnd(); ++it)
+		keys.insert(it.key());
 	keys.unite(onKeys);
 	keys.unite(lockedKeys);
 	keys.unite(ndiKeys);
@@ -357,6 +371,9 @@ void AuxDock::Save(obs_data_t *data)
 		obs_data_set_bool(item, "locked", lockedKeys.contains(k));
 		obs_data_set_bool(item, "ndi", ndiKeys.contains(k));
 		obs_data_set_bool(item, "omt", omtKeys.contains(k));
+		const QSize nr = netResolutions.value(k);
+		obs_data_set_int(item, "net_width", nr.width());
+		obs_data_set_int(item, "net_height", nr.height());
 		obs_data_array_push_back(arr, item);
 		obs_data_release(item);
 	}
@@ -407,6 +424,7 @@ void AuxDock::Load(obs_data_t *data)
 	assignments.clear();
 	names.clear();
 	scaleModes.clear();
+	netResolutions.clear();
 	onKeys.clear();
 	lockedKeys.clear();
 	ndiKeys.clear();
@@ -488,6 +506,10 @@ void AuxDock::Load(obs_data_t *data)
 				if (!n.isEmpty())
 					names[k] = n;
 				scaleModes[k] = sm;
+				const QSize nr((int)obs_data_get_int(item, "net_width"),
+					       (int)obs_data_get_int(item, "net_height"));
+				if (!nr.isNull())
+					netResolutions[k] = nr;
 				if (obs_data_get_bool(item, "locked"))
 					lockedKeys.insert(k);
 				if (obs_data_get_bool(item, "ndi"))
@@ -588,6 +610,13 @@ void AuxDock::FillState(obs_data_t *out) const
 		obs_data_set_bool(it, "ndi", b->NetActive(AuxNet::Protocol::Ndi));
 		obs_data_set_bool(it, "omt", b->NetActive(AuxNet::Protocol::Omt));
 		obs_data_set_string(it, "streamName", b->StreamName().toUtf8().constData());
+		const QSize nr = b->NetResolutionSetting(), ns = b->NetSize();
+		const QString nrText = nr.isNull()      ? QStringLiteral("canvas")
+				       : nr.width() < 0 ? QStringLiteral("monitor")
+							: QStringLiteral("%1x%2").arg(nr.width()).arg(nr.height());
+		obs_data_set_string(it, "netResolution", nrText.toUtf8().constData());
+		obs_data_set_int(it, "netWidth", ns.width());
+		obs_data_set_int(it, "netHeight", ns.height());
 		obs_data_array_push_back(arr, it);
 		obs_data_release(it);
 	}
@@ -812,8 +841,13 @@ bool AuxDock::AnyIdentifying() const
 
 void AuxDock::UpdateDockControls()
 {
-	QSignalBlocker blk(identifyAllButton);
-	identifyAllButton->setChecked(AnyIdentifying());
+	// Con le schermate ID accese l'ingranaggio diventa giallo: si spengono dal suo menu
+	const bool ident = AnyIdentifying();
+	settingsButton->setStyleSheet(
+		ident ? QStringLiteral("QToolButton { background:#f1c40f; color:black; border-radius:3px; }"
+				       "QToolButton::menu-indicator { image: none; width: 0; }")
+		      : QStringLiteral("QToolButton::menu-indicator { image: none; width: 0; }"));
+	settingsButton->setToolTip(Tr(ident ? "AuxOutputs.Dock.Settings.Identifying" : "AuxOutputs.Dock.Settings"));
 	UpdateSnapshotControls();
 }
 
@@ -1135,6 +1169,7 @@ void AuxDock::SetupBar(AuxBar *bar)
 	bar->SetCustomName(names.value(k));
 	bar->AssignByName(assignments.value(k));
 	bar->SetScaleMode(static_cast<AuxScaleMode>(scaleModes.value(k, int(AuxScaleMode::Fit))));
+	bar->SetNetResolution(netResolutions.value(k));
 	bar->SetLocked(lockedKeys.contains(k));
 	bar->RefreshSources();
 	bar->RestoreNetwork(ndiKeys.contains(k), omtKeys.contains(k));
@@ -1162,6 +1197,7 @@ void AuxDock::RemoveNetworkAux(AuxBar *bar)
 	assignments.remove(k);
 	names.remove(k);
 	scaleModes.remove(k);
+	netResolutions.remove(k);
 	lockedKeys.remove(k);
 	ndiKeys.remove(k);
 	omtKeys.remove(k);
@@ -1172,4 +1208,134 @@ void AuxDock::RemoveNetworkAux(AuxBar *bar)
 	delete bar;
 	RebuildBars();
 	ScheduleStateEvent();
+}
+
+AuxDock::ApiResult AuxDock::ApiSetNetworkResolution(int aux, const QString &screenKey, const QString &resolution)
+{
+	ApiResult r;
+	AuxBar *b = FindBar(aux, screenKey);
+	if (!b) {
+		r.ok = false;
+		r.error = QStringLiteral("Aux not found");
+		return r;
+	}
+	if (b->IsLocked()) {
+		r.ok = false;
+		r.error = QStringLiteral("Output locked");
+		return r;
+	}
+	const QString v = resolution.trimmed().toLower();
+	QSize setting;
+	if (v == QStringLiteral("canvas") || v.isEmpty()) {
+		setting = QSize(0, 0);
+	} else if (v == QStringLiteral("monitor")) {
+		if (b->IsVirtual()) {
+			r.ok = false;
+			r.error = QStringLiteral("Network-only output has no monitor");
+			return r;
+		}
+		setting = QSize(-1, -1);
+	} else {
+		static const QRegularExpression re(QStringLiteral("^(\\d{2,5})\\s*[x*]\\s*(\\d{2,5})$"));
+		QRegularExpressionMatch m = re.match(v);
+		const int w = m.hasMatch() ? m.captured(1).toInt() : 0;
+		const int h = m.hasMatch() ? m.captured(2).toInt() : 0;
+		if (w < 16 || h < 16 || w > 8192 || h > 8192) {
+			r.ok = false;
+			r.error = QStringLiteral("Invalid resolution: ") + resolution;
+			return r;
+		}
+		setting = QSize(w & ~1, h & ~1);
+	}
+	b->SetNetResolution(setting);
+	return r;
+}
+
+// ⚙: le impostazioni del pannello, che si toccano di rado
+void AuxDock::FillSettingsMenu(QMenu *menu)
+{
+	menu->clear();
+	menu->setToolTipsVisible(true);
+	QAction *ident = menu->addAction(Tr("AuxOutputs.Dock.IdentifyAll"));
+	ident->setCheckable(true);
+	ident->setChecked(AnyIdentifying());
+	ident->setToolTip(Tr("AuxOutputs.Dock.IdentifyAll.Tooltip"));
+	connect(ident, &QAction::triggered, this, [this]() { IdentifyAll(!AnyIdentifying()); });
+	menu->addSeparator();
+
+	QAction *inc = menu->addAction(Tr("AuxOutputs.Dock.IncludeMain"));
+	inc->setCheckable(true);
+	inc->setChecked(includeMain->isChecked());
+	connect(inc, &QAction::toggled, includeMain, &QCheckBox::setChecked);
+
+	QAction *autoStart = menu->addAction(Tr("AuxOutputs.Dock.AutoStart"));
+	autoStart->setCheckable(true);
+	autoStart->setChecked(autoStartOnLaunch->isChecked());
+	autoStart->setToolTip(Tr("AuxOutputs.Dock.AutoStart.Tooltip"));
+	connect(autoStart, &QAction::toggled, autoStartOnLaunch, &QCheckBox::setChecked);
+
+	QMenu *thumbs = menu->addMenu(Tr("AuxOutputs.Dock.Thumbs"));
+	thumbs->setToolTipsVisible(true);
+	for (int i = 0; i < thumbRefreshCombo->count(); i++) {
+		QAction *a = thumbs->addAction(thumbRefreshCombo->itemText(i));
+		a->setCheckable(true);
+		a->setChecked(i == thumbRefreshCombo->currentIndex());
+		a->setToolTip(Tr("AuxOutputs.Thumbs.Tooltip"));
+		connect(a, &QAction::triggered, this, [this, i]() { thumbRefreshCombo->setCurrentIndex(i); });
+	}
+}
+
+// ---- prove dell'interfaccia (solo con AUX_UI_SNAPSHOT_DIR)
+
+void AuxDock::DebugSnapshots(const QString &dir)
+{
+	QDir().mkpath(dir);
+	includeMain->setChecked(true);
+	if (netAuxes.isEmpty()) {
+		AddNetworkAux();
+		AddNetworkAux();
+	}
+	RebuildBars();
+	int i = 0;
+	for (AuxBar *b : bars) {
+		if (i == 0)
+			b->SetCustomName(QStringLiteral("Palco centrale"));
+		else if (i == 1)
+			b->SetCustomName(QStringLiteral("Regia"));
+		b->SetNetwork(AuxNet::Protocol::Omt, i == 1, false);
+		i++;
+	}
+	if (!bars.empty())
+		bars.front()->SetLocked(true);
+
+	QWidget *host = parentWidget();
+	auto *dw = qobject_cast<QDockWidget *>(host);
+	if (dw) {
+		dw->setFloating(true);
+		dw->show();
+	}
+	QStringList widths = qEnvironmentVariable("AUX_UI_SNAPSHOT_WIDTHS", QStringLiteral("360,420,480,560,700"))
+				     .split(QLatin1Char(','), Qt::SkipEmptyParts);
+	QWidget *target = dw ? static_cast<QWidget *>(dw) : static_cast<QWidget *>(this);
+	for (const QString &w : widths) {
+		int width = w.trimmed().toInt();
+		if (width <= 0)
+			continue;
+		target->resize(width, std::max(sizeHint().height() + 40, 300));
+		for (int k = 0; k < 10; k++)
+			QCoreApplication::processEvents();
+		grab().save(QStringLiteral("%1/dock-%2.png").arg(dir).arg(width));
+	}
+	QFile f(QStringLiteral("%1/info.txt").arg(dir));
+	if (f.open(QIODevice::WriteOnly)) {
+		f.write(QStringLiteral("minimumSizeHint %1x%2\nsizeHint %3x%4\n")
+				.arg(minimumSizeHint().width())
+				.arg(minimumSizeHint().height())
+				.arg(sizeHint().width())
+				.arg(sizeHint().height())
+				.toUtf8());
+		for (AuxBar *b : bars)
+			f.write(QStringLiteral("bar %1 min %2\n").arg(b->DisplayName()).arg(b->minimumSizeHint().width()).toUtf8());
+	}
+	obs_log(LOG_INFO, "immagini del pannello salvate in %s", dir.toUtf8().constData());
 }

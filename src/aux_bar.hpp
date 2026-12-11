@@ -15,9 +15,27 @@
 
 class QComboBox;
 class QContextMenuEvent;
+class QMenu;
+class QToolButton;
 class QLabel;
 class QMouseEvent;
 class QPushButton;
+
+// Titolo della barra: nome in grassetto e dettagli in grigio, accorciati con "…" quando il
+// pannello è stretto (così il titolo non allarga il pannello)
+class AuxTitle : public QWidget {
+public:
+	explicit AuxTitle(QWidget *parent = nullptr);
+	void SetText(const QString &name, const QString &info);
+	QSize sizeHint() const override;
+	QSize minimumSizeHint() const override;
+
+protected:
+	void paintEvent(QPaintEvent *) override;
+
+private:
+	QString name, info;
+};
 
 class AuxBar : public QFrame {
 	Q_OBJECT
@@ -71,7 +89,11 @@ public:
 	// interactive: se la libreria manca mostra l'avviso con il link per installarla.
 	QString SetNetwork(AuxNet::Protocol p, bool on, bool interactive);
 	void RestoreNetwork(bool ndi, bool omt); // al caricamento: se manca il runtime resta solo il desiderio
-	QString StreamName() const;              // nome personalizzato, altrimenti "AUX n" / "NET n"
+	// Risoluzione dello stream di rete: impostazione (vedi netRes) e valore effettivo in pixel
+	QSize NetResolutionSetting() const { return netRes; }
+	void SetNetResolution(const QSize &setting);
+	QSize NetSize() const;
+	QString StreamName() const; // nome personalizzato, altrimenti "AUX n" / "NET n"
 
 signals:
 	void changed();                    // qualcosa è cambiato (sorgente, scala, nome, on/off)
@@ -83,7 +105,9 @@ protected:
 
 private slots:
 	void OnComboChanged(int idx);
-	void OnScaleChanged(int idx);
+	void FillMenu(QMenu *menu); // menu ⋯ e clic destro: scala, risoluzione di rete, rinomina, rimuovi
+	void ChooseCustomNetResolution();
+	void ApplyNetResolution();
 	void OnToggled(bool on);
 	void OnIdToggled(bool on);
 	void OnLockToggled(bool on);
@@ -106,9 +130,9 @@ private:
 	QPointer<QScreen> screen;
 	QFrame *thumbFrame = nullptr;
 	AuxThumbnail *thumbnail = nullptr;
-	QLabel *title = nullptr;
+	AuxTitle *title = nullptr;
+	QToolButton *menuButton = nullptr;
 	QComboBox *combo = nullptr;
-	QComboBox *scaleCombo = nullptr;
 	QPushButton *toggle = nullptr;
 	QPushButton *idButton = nullptr;
 	QPushButton *lockButton = nullptr;
@@ -122,6 +146,8 @@ private:
 	enum class AuxTargetType { None, Program, Preview, Source } targetType = AuxTargetType::None;
 	QString targetSourceName;
 	AuxScaleMode scaleMode = AuxScaleMode::Fit;
+	QSize netRes{0, 0};                    // 0×0 = come il canvas, -1×-1 = come il monitor, altrimenti fissa
+	gs_texture_t *netPatternTex = nullptr; // schermata di test alla risoluzione di rete, se diversa
 	int num = 0;
 	QString screenInfo;
 	QString customName;
