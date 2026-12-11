@@ -1335,7 +1335,10 @@ void AuxDock::DebugSnapshots(const QString &dir)
 				.arg(sizeHint().height())
 				.toUtf8());
 		for (AuxBar *b : bars)
-			f.write(QStringLiteral("bar %1 min %2\n").arg(b->DisplayName()).arg(b->minimumSizeHint().width()).toUtf8());
+			f.write(QStringLiteral("bar %1 min %2\n")
+					.arg(b->DisplayName())
+					.arg(b->minimumSizeHint().width())
+					.toUtf8());
 	}
 	obs_log(LOG_INFO, "immagini del pannello salvate in %s", dir.toUtf8().constData());
 }
