@@ -360,6 +360,13 @@ void AuxNetOutput::SetScaleMode(AuxScaleMode mode)
 	scaleMode = mode;
 }
 
+void AuxNetOutput::SetResolution(uint32_t cx, uint32_t cy)
+{
+	std::lock_guard<std::mutex> lock(mtx);
+	outCx = cx;
+	outCy = cy;
+}
+
 void AuxNetOutput::SetPattern(gs_texture_t *tex)
 {
 	std::lock_guard<std::mutex> lock(mtx);
@@ -554,7 +561,14 @@ void AuxNetOutput::Render()
 	obs_video_info ovi = {};
 	if (!obs_get_video_info(&ovi) || !ovi.base_width || !ovi.base_height)
 		return;
-	const uint32_t cx = ovi.base_width, cy = ovi.base_height;
+	uint32_t cx = ovi.base_width, cy = ovi.base_height;
+	{
+		std::lock_guard<std::mutex> lock(mtx);
+		if (outCx && outCy) {
+			cx = outCx;
+			cy = outCy;
+		}
+	}
 	const uint64_t ts = obs_get_video_frame_time();
 	if (ts == lastFrameTs)
 		return;

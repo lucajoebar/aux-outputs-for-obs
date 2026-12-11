@@ -20,6 +20,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QRegularExpression>
+#include <QToolButton>
 #include <QPushButton>
 #include <QScreen>
 #include <QSignalBlocker>
@@ -62,53 +65,57 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent, bool v
 
 	num = number;
 	net = std::make_unique<AuxNetOutput>();
-	title = new QLabel(this);
+	title = new AuxTitle(this);
 	UpdateScreenInfo();
 	UpdateTitle();
-	QFont f = title->font();
-	f.setBold(true);
-	title->setFont(f);
-	rightLay->addWidget(title);
 
+	// Riga 1: titolo, poi le pillole di stato/comando e il menu ⋯
+	auto *top = new QHBoxLayout;
+	top->setSpacing(4);
+	top->addWidget(title, 1);
+
+	auto makeChip = [this](const QString &label, const char *tip, const char *bg, const char *fg) {
+		auto *b = new QPushButton(label, this);
+		b->setCheckable(true);
+		b->setFixedHeight(22);
+		b->setToolTip(Tr(tip));
+		b->setStyleSheet(
+			QStringLiteral("QPushButton { padding: 0 8px; border-radius: 11px; border: 1px solid #555;"
+				       " font-size: 11px; }"
+				       "QPushButton:checked { background: %1; border-color: %1; color: %2;"
+				       " font-weight: bold; }")
+				.arg(QString::fromLatin1(bg), QString::fromLatin1(fg)));
+		return b;
+	};
+	ndiButton = makeChip(QStringLiteral("NDI"), "AuxOutputs.Bar.Ndi.Tooltip", "#27ae60", "white");
+	omtButton = makeChip(QStringLiteral("OMT"), "AuxOutputs.Bar.Omt.Tooltip", "#27ae60", "white");
+	idButton = makeChip(Tr("AuxOutputs.Bar.Identify"), "AuxOutputs.Bar.Identify.Tooltip", "#f1c40f", "black");
+	lockButton = makeChip(QString::fromUtf8("\xF0\x9F\x94\x92"), "AuxOutputs.Bar.Lock.Tooltip", "#2c3e50", "white");
+
+	menuButton = new QToolButton(this);
+	menuButton->setText(QString::fromUtf8("\xE2\x8B\xAF")); // ⋯
+	menuButton->setFixedSize(26, 22);
+	menuButton->setToolTip(Tr("AuxOutputs.Bar.Menu.Tooltip"));
+	menuButton->setPopupMode(QToolButton::InstantPopup);
+	menuButton->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0; }"));
+	auto *menu = new QMenu(menuButton);
+	menuButton->setMenu(menu);
+	connect(menu, &QMenu::aboutToShow, this, [this, menu]() { FillMenu(menu); });
+
+	top->addWidget(ndiButton);
+	top->addWidget(omtButton);
+	top->addWidget(idButton);
+	top->addWidget(lockButton);
+	top->addWidget(menuButton);
+	rightLay->addLayout(top);
+
+	// Riga 2: i comandi della diretta, sorgente e ON AIR
 	auto *row = new QHBoxLayout;
 	combo = new QComboBox(this);
 	combo->setMinimumHeight(34);
 	combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-
-	scaleCombo = new QComboBox(this);
-	scaleCombo->setMinimumHeight(34);
-	scaleCombo->setMinimumWidth(115);
-	scaleCombo->addItem(Tr("AuxOutputs.Scale.Fit"), int(AuxScaleMode::Fit));
-	scaleCombo->addItem(Tr("AuxOutputs.Scale.Fill"), int(AuxScaleMode::Fill));
-	scaleCombo->addItem(Tr("AuxOutputs.Scale.Stretch"), int(AuxScaleMode::Stretch));
-	scaleCombo->addItem(Tr("AuxOutputs.Scale.Center"), int(AuxScaleMode::Center));
-	scaleCombo->setToolTip(Tr("AuxOutputs.Scale.Tooltip"));
-
-	idButton = new QPushButton(Tr("AuxOutputs.Bar.Identify"), this);
-	idButton->setCheckable(true);
-	idButton->setMinimumSize(40, 34);
-	idButton->setToolTip(Tr("AuxOutputs.Bar.Identify.Tooltip"));
-	idButton->setStyleSheet(
-		QStringLiteral("QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
-
-	lockButton = new QPushButton(QString::fromUtf8("\xF0\x9F\x94\x92"), this); // lucchetto
-	lockButton->setCheckable(true);
-	lockButton->setMinimumSize(40, 34);
-	lockButton->setToolTip(Tr("AuxOutputs.Bar.Lock.Tooltip"));
-	lockButton->setStyleSheet(QStringLiteral("QPushButton:checked { background:#2c3e50; color:white; }"));
-
-	// Uscite di rete: piccoli interruttori verdi, uno per protocollo
-	auto makeNet = [this](const char *label, const char *tip) {
-		auto *b = new QPushButton(QString::fromLatin1(label), this);
-		b->setCheckable(true);
-		b->setMinimumSize(44, 34);
-		b->setToolTip(Tr(tip));
-		b->setStyleSheet(
-			QStringLiteral("QPushButton:checked { background:#27ae60; color:white; font-weight:bold; }"));
-		return b;
-	};
-	ndiButton = makeNet("NDI", "AuxOutputs.Bar.Ndi.Tooltip");
-	omtButton = makeNet("OMT", "AuxOutputs.Bar.Omt.Tooltip");
+	combo->setMinimumContentsLength(8);
+	combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 
 	toggle = new QPushButton(Tr("AuxOutputs.Bar.Off"), this);
 	toggle->setCheckable(true);
@@ -117,18 +124,12 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent, bool v
 		QStringLiteral("QPushButton:checked { background:#c0392b; color:white; font-weight:bold; }"));
 
 	row->addWidget(combo, 1);
-	row->addWidget(scaleCombo);
-	row->addWidget(idButton);
-	row->addWidget(lockButton);
-	row->addWidget(ndiButton);
-	row->addWidget(omtButton);
 	row->addWidget(toggle);
 	rightLay->addLayout(row);
 
 	mainRow->addLayout(rightLay, 1);
 
 	connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AuxBar::OnComboChanged);
-	connect(scaleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AuxBar::OnScaleChanged);
 	connect(toggle, &QPushButton::toggled, this, &AuxBar::OnToggled);
 	connect(idButton, &QPushButton::toggled, this, &AuxBar::OnIdToggled);
 	connect(lockButton, &QPushButton::toggled, this, &AuxBar::OnLockToggled);
@@ -142,7 +143,7 @@ AuxBar::AuxBar(QScreen *s, const QString &k, int number, QWidget *parent, bool v
 void AuxBar::UpdateTitle()
 {
 	QString name = customName.isEmpty() ? DefaultName() : customName;
-	title->setText(name + QStringLiteral("  ·  ") + screenInfo);
+	title->SetText(name, screenInfo);
 	title->setToolTip(Tr("AuxOutputs.Bar.RenameTooltip"));
 	if (net)
 		net->SetName(StreamName());
@@ -171,14 +172,14 @@ static QSize CanvasSize()
 void AuxBar::UpdateScreenInfo()
 {
 	if (isVirtual) {
-		QSize c = CanvasSize();
+		QSize c = NetSize();
 		screenInfo = Tr("AuxOutputs.Bar.NetInfo").arg(c.width()).arg(c.height());
 		return;
 	}
 	if (!screen)
 		return; // monitor scomparso: resta l'ultima descrizione
 	qreal dpr = screen->devicePixelRatio();
-	screenInfo = QStringLiteral("%1  (%2×%3)")
+	screenInfo = QStringLiteral("%1 %2×%3")
 			     .arg(screen->name())
 			     .arg(int(screen->size().width() * dpr))
 			     .arg(int(screen->size().height() * dpr));
@@ -192,7 +193,7 @@ void AuxBar::ApplyThumbSize()
 	int tw = maxW;
 	int th = maxH;
 	if (screen || isVirtual) {
-		QSize c = CanvasSize();
+		QSize c = NetSize();
 		qreal mw = screen ? screen->size().width() : c.width();
 		qreal mh = screen ? screen->size().height() : c.height();
 		if (mw > 0 && mh > 0) {
@@ -255,17 +256,8 @@ void AuxBar::mouseDoubleClickEvent(QMouseEvent *e)
 void AuxBar::contextMenuEvent(QContextMenuEvent *e)
 {
 	QMenu menu(this);
-	QAction *rename = menu.addAction(Tr("AuxOutputs.Bar.Menu.Rename"));
-	QAction *remove = nullptr;
-	if (isVirtual) {
-		menu.addSeparator();
-		remove = menu.addAction(Tr("AuxOutputs.Bar.Menu.RemoveNet"));
-	}
-	QAction *chosen = menu.exec(e->globalPos());
-	if (chosen == rename)
-		Rename();
-	else if (chosen && chosen == remove)
-		emit removeRequested(this);
+	FillMenu(&menu);
+	menu.exec(e->globalPos());
 }
 
 void AuxBar::Rename()
@@ -314,22 +306,8 @@ AuxScaleMode AuxBar::CurrentScaleMode() const
 void AuxBar::SetScaleMode(AuxScaleMode mode)
 {
 	scaleMode = mode;
-	QSignalBlocker b(scaleCombo);
-	int idx = scaleCombo->findData(int(mode));
-	if (idx >= 0)
-		scaleCombo->setCurrentIndex(idx);
-	if (out)
-		out->SetScaleMode(scaleMode);
-	if (thumbnail)
-		thumbnail->SetScaleMode(scaleMode);
-	emit changed();
-}
-
-void AuxBar::OnScaleChanged(int idx)
-{
-	if (idx < 0)
-		return;
-	scaleMode = static_cast<AuxScaleMode>(scaleCombo->itemData(idx).toInt());
+	if (net)
+		net->SetScaleMode(scaleMode);
 	if (out)
 		out->SetScaleMode(scaleMode);
 	if (thumbnail)
@@ -540,7 +518,6 @@ void AuxBar::UpdateLook()
 		lockButton->setChecked(locked);
 	}
 	combo->setEnabled(!locked);
-	scaleCombo->setEnabled(!locked);
 	toggle->setEnabled(!locked);
 	idButton->setEnabled(!locked);
 
@@ -559,7 +536,7 @@ void AuxBar::RebuildPattern()
 	QSize px(1920, 1080);
 	QString info;
 	if (isVirtual) {
-		px = CanvasSize();
+		px = NetSize();
 		info = Tr("AuxOutputs.Bar.NetInfo").arg(px.width()).arg(px.height());
 	} else if (screen) {
 		qreal dpr = screen->devicePixelRatio();
@@ -574,9 +551,19 @@ void AuxBar::RebuildPattern()
 		out->SetPattern(patternTex);
 	if (thumbnail)
 		thumbnail->SetPattern(patternTex);
+
+	// In rete con un formato diverso dal monitor: schermata di test propria, non deformata
+	gs_texture_t *oldNet = netPatternTex;
+	netPatternTex = nullptr;
+	const QSize ns = NetSize();
+	if (!isVirtual && ns != px) {
+		QString netInfo = Tr("AuxOutputs.Bar.NetInfo").arg(ns.width()).arg(ns.height());
+		netPatternTex = AuxCreateTexture(AuxMakeTestPattern(ns, DefaultName(), customName, netInfo));
+	}
 	if (net)
-		net->SetPattern(patternTex);
+		net->SetPattern(netPatternTex ? netPatternTex : patternTex);
 	AuxDestroyTexture(old); // nessuno la usa più: i puntatori sono già stati sostituiti
+	AuxDestroyTexture(oldNet);
 }
 
 void AuxBar::StopIdentify()
@@ -591,6 +578,8 @@ void AuxBar::StopIdentify()
 		net->SetPattern(nullptr);
 	AuxDestroyTexture(patternTex);
 	patternTex = nullptr;
+	AuxDestroyTexture(netPatternTex);
+	netPatternTex = nullptr;
 }
 
 void AuxBar::SetIdentify(bool on)
@@ -678,7 +667,7 @@ QString AuxBar::MonitorName() const
 QString AuxBar::Resolution() const
 {
 	if (isVirtual) {
-		QSize c = CanvasSize();
+		QSize c = NetSize();
 		return QStringLiteral("%1x%2").arg(c.width()).arg(c.height());
 	}
 	if (!screen)
@@ -759,4 +748,190 @@ void AuxBar::ShowNetMissing(AuxNet::Protocol p)
 		box.addButton(QMessageBox::Close);
 		box.exec();
 	}
+}
+
+// ---- titolo
+
+AuxTitle::AuxTitle(QWidget *parent) : QWidget(parent)
+{
+	setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+}
+
+void AuxTitle::SetText(const QString &n, const QString &i)
+{
+	name = n;
+	info = i;
+	setToolTip(i.isEmpty() ? n : n + QStringLiteral("  \u00b7  ") + i);
+	updateGeometry();
+	update();
+}
+
+QSize AuxTitle::sizeHint() const
+{
+	QFont bold = font();
+	bold.setBold(true);
+	int w = QFontMetrics(bold).horizontalAdvance(name) + QFontMetrics(font()).horizontalAdvance(info) + 16;
+	return QSize(w, fontMetrics().height() + 2);
+}
+
+QSize AuxTitle::minimumSizeHint() const
+{
+	return QSize(40, fontMetrics().height() + 2);
+}
+
+void AuxTitle::paintEvent(QPaintEvent *)
+{
+	QPainter p(this);
+	QFont bold = font();
+	bold.setBold(true);
+	const int h = height();
+	int x = 0;
+
+	p.setFont(bold);
+	QFontMetrics fmb(bold);
+	QString n = fmb.elidedText(name, Qt::ElideRight, width());
+	p.setPen(palette().color(QPalette::WindowText));
+	p.drawText(QRect(0, 0, width(), h), Qt::AlignVCenter | Qt::AlignLeft, n);
+	x = fmb.horizontalAdvance(n);
+
+	if (info.isEmpty() || n != name)
+		return;
+	p.setFont(font());
+	QFontMetrics fm(font());
+	const QString sep = QStringLiteral("  \u00b7  ");
+	int room = width() - x;
+	if (room <= fm.horizontalAdvance(sep) + fm.horizontalAdvance(QStringLiteral("\u2026")) * 2)
+		return;
+	QString rest = fm.elidedText(sep + info, Qt::ElideRight, room);
+	QColor dim = palette().color(QPalette::WindowText);
+	dim.setAlphaF(0.55);
+	p.setPen(dim);
+	p.drawText(QRect(x, 0, room, h), Qt::AlignVCenter | Qt::AlignLeft, rest);
+}
+
+// ---- menu ⋯ (anche con il clic destro)
+
+QSize AuxBar::NetSize() const
+{
+	if (netRes.width() > 0 && netRes.height() > 0)
+		return netRes;
+	if (netRes.width() < 0 && screen) {
+		qreal dpr = screen->devicePixelRatio();
+		return QSize(int(screen->size().width() * dpr), int(screen->size().height() * dpr));
+	}
+	return CanvasSize();
+}
+
+void AuxBar::SetNetResolution(const QSize &setting)
+{
+	QSize s = setting;
+	if (s.width() < 0 && isVirtual) // le aux di rete non hanno un monitor da copiare
+		s = QSize(0, 0);
+	if (s == netRes)
+		return;
+	netRes = s;
+	ApplyNetResolution();
+	emit changed();
+}
+
+void AuxBar::ApplyNetResolution()
+{
+	const bool fixed = netRes.width() != 0;
+	const QSize px = NetSize();
+	if (net)
+		net->SetResolution(fixed ? (uint32_t)px.width() : 0, fixed ? (uint32_t)px.height() : 0);
+	if (isVirtual) {
+		UpdateScreenInfo();
+		UpdateTitle();
+		ApplyThumbSize();
+	}
+	if (identify)
+		RebuildPattern();
+}
+
+void AuxBar::FillMenu(QMenu *menu)
+{
+	menu->clear();
+
+	QMenu *scale = menu->addMenu(Tr("AuxOutputs.Bar.Menu.Scale"));
+	scale->setEnabled(!locked);
+	const struct {
+		AuxScaleMode mode;
+		const char *key;
+	} modes[] = {{AuxScaleMode::Fit, "AuxOutputs.Scale.Fit"},
+		     {AuxScaleMode::Fill, "AuxOutputs.Scale.Fill"},
+		     {AuxScaleMode::Stretch, "AuxOutputs.Scale.Stretch"},
+		     {AuxScaleMode::Center, "AuxOutputs.Scale.Center"}};
+	for (const auto &m : modes) {
+		QAction *a = scale->addAction(Tr(m.key));
+		a->setCheckable(true);
+		a->setChecked(scaleMode == m.mode);
+		const AuxScaleMode mode = m.mode;
+		connect(a, &QAction::triggered, this, [this, mode]() { SetScaleMode(mode); });
+	}
+
+	QMenu *res = menu->addMenu(Tr("AuxOutputs.Bar.Menu.NetRes"));
+	res->setEnabled(!locked);
+	res->setToolTipsVisible(true);
+	bool matched = false;
+	auto addRes = [&](const QString &label, const QSize &setting) {
+		QAction *a = res->addAction(label);
+		a->setCheckable(true);
+		const bool on = netRes == setting;
+		a->setChecked(on);
+		matched = matched || on;
+		connect(a, &QAction::triggered, this, [this, setting]() { SetNetResolution(setting); });
+	};
+	const QSize canvas = CanvasSize();
+	addRes(Tr("AuxOutputs.Bar.NetRes.Canvas").arg(canvas.width()).arg(canvas.height()), QSize(0, 0));
+	if (!isVirtual && screen) {
+		qreal dpr = screen->devicePixelRatio();
+		addRes(Tr("AuxOutputs.Bar.NetRes.Monitor")
+			       .arg(int(screen->size().width() * dpr))
+			       .arg(int(screen->size().height() * dpr)),
+		       QSize(-1, -1));
+	}
+	res->addSeparator();
+	for (const QSize &s : {QSize(3840, 2160), QSize(1920, 1080), QSize(1280, 720)})
+		addRes(QStringLiteral("%1 \u00d7 %2").arg(s.width()).arg(s.height()), s);
+	res->addSeparator();
+	for (const QSize &s : {QSize(1080, 1920), QSize(2160, 3840)})
+		addRes(Tr("AuxOutputs.Bar.NetRes.Vertical").arg(s.width()).arg(s.height()), s);
+	res->addSeparator();
+	QAction *custom = res->addAction(
+		matched ? Tr("AuxOutputs.Bar.NetRes.Custom")
+			: Tr("AuxOutputs.Bar.NetRes.CustomCurrent").arg(netRes.width()).arg(netRes.height()));
+	custom->setCheckable(true);
+	custom->setChecked(!matched);
+	connect(custom, &QAction::triggered, this, &AuxBar::ChooseCustomNetResolution);
+
+	menu->addSeparator();
+	connect(menu->addAction(Tr("AuxOutputs.Bar.Menu.Rename")), &QAction::triggered, this, &AuxBar::Rename);
+	if (isVirtual) {
+		menu->addSeparator();
+		connect(menu->addAction(Tr("AuxOutputs.Bar.Menu.RemoveNet")), &QAction::triggered, this,
+			[this]() { emit removeRequested(this); });
+	}
+}
+
+void AuxBar::ChooseCustomNetResolution()
+{
+	const QSize cur = NetSize();
+	bool ok = false;
+	QString text = QInputDialog::getText(this, Tr("AuxOutputs.Bar.NetRes.CustomTitle"),
+					     Tr("AuxOutputs.Bar.NetRes.CustomPrompt"), QLineEdit::Normal,
+					     QStringLiteral("%1x%2").arg(cur.width()).arg(cur.height()), &ok);
+	if (!ok)
+		return;
+	static const QRegularExpression re(QStringLiteral("^\\s*(\\d{2,5})\\s*[x\u00d7X*]\\s*(\\d{2,5})\\s*$"));
+	QRegularExpressionMatch m = re.match(text);
+	int w = m.hasMatch() ? m.captured(1).toInt() : 0;
+	int h = m.hasMatch() ? m.captured(2).toInt() : 0;
+	if (w < 16 || h < 16 || w > 8192 || h > 8192) {
+		QMessageBox::warning(this, Tr("AuxOutputs.Bar.NetRes.CustomTitle"),
+				     Tr("AuxOutputs.Bar.NetRes.Invalid"));
+		return;
+	}
+	// Misure pari: alcuni ricevitori e codec non accettano righe o colonne dispari
+	SetNetResolution(QSize(w & ~1, h & ~1));
 }

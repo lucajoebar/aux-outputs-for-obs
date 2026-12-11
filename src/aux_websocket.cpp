@@ -79,7 +79,7 @@ constexpr int kApiVersion = 1;
 // Funzioni disponibili: il modulo Companion attiva solo le azioni che il plugin supporta,
 // così plugin e modulo non devono essere aggiornati per forza insieme.
 const char *const kFeatures[] = {"outputs", "sources",   "onair",   "scale", "alloff", "identify",
-				 "lock",    "snapshots", "hotkeys", "ndi",   "omt"};
+				 "lock",    "snapshots", "hotkeys", "ndi",   "omt",    "netresolution"};
 
 // {} -> {"pluginVersion":"1.0.0","apiVersion":1,"features":[...]}. Non tocca l'interfaccia.
 void HandleGetInfo(obs_data_t *, obs_data_t *resp, void *)
@@ -227,6 +227,19 @@ void HandleSetNetwork(obs_data_t *req, obs_data_t *resp, void *)
 	Handle(resp, [&]() { return g_dock->ApiSetNetwork(aux, screen, protocol, mode); });
 }
 
+// {"aux":1, "resolution":"canvas"|"monitor"|"1920x1080"}
+void HandleSetNetworkResolution(obs_data_t *req, obs_data_t *resp, void *)
+{
+	if (!obs_data_has_user_value(req, "resolution")) {
+		Fail(resp, "Missing 'resolution'");
+		return;
+	}
+	int aux = IntLoose(req, "aux");
+	QString screen = Str(req, "screen");
+	QString res = Str(req, "resolution");
+	Handle(resp, [&]() { return g_dock->ApiSetNetworkResolution(aux, screen, res); });
+}
+
 void EmitState()
 {
 	if (!g_active.load() || !g_vendor || !g_dock)
@@ -279,6 +292,7 @@ void Register(AuxDock *dock)
 	RegisterRequest("DeleteSnapshot", HandleDeleteSnapshot);
 	RegisterRequest("RenameSnapshot", HandleRenameSnapshot);
 	RegisterRequest("SetNetwork", HandleSetNetwork);
+	RegisterRequest("SetNetworkResolution", HandleSetNetworkResolution);
 
 	QObject::connect(dock, &AuxDock::StateChanged, dock, []() { EmitState(); });
 	obs_log(LOG_INFO, "controllo remoto attivo (vendor obs-aux-outputs, API %d, plugin %s)", kApiVersion,
