@@ -7,6 +7,10 @@
 #include <util/base.h>
 
 #include <QCheckBox>
+#include <QCoreApplication>
+#include <QFile>
+#include <QDockWidget>
+#include <QDir>
 #include <QComboBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -67,6 +71,9 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	snapshotCombo = new QComboBox(this);
 	snapshotCombo->setToolTip(Tr("AuxOutputs.Dock.Snapshots.Tooltip"));
 	snapshotCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	// Non si allarga quanto il testo più lungo: non deve essere lui a decidere la larghezza del pannello
+	snapshotCombo->setMinimumContentsLength(6);
+	snapshotCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 	snapshotRecallButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Recall"), this);
 	// QPushButton con menu: disegna la freccia accanto al testo (QToolButton la sovrappone)
 	snapshotMenuButton = new QPushButton(Tr("AuxOutputs.Dock.Snapshot.Manage"), this);
@@ -1277,4 +1284,59 @@ void AuxDock::FillSettingsMenu(QMenu *menu)
 		a->setToolTip(Tr("AuxOutputs.Thumbs.Tooltip"));
 		connect(a, &QAction::triggered, this, [this, i]() { thumbRefreshCombo->setCurrentIndex(i); });
 	}
+}
+
+// ---- prove dell'interfaccia (solo con AUX_UI_SNAPSHOT_DIR)
+
+void AuxDock::DebugSnapshots(const QString &dir)
+{
+	QDir().mkpath(dir);
+	includeMain->setChecked(true);
+	if (netAuxes.isEmpty()) {
+		AddNetworkAux();
+		AddNetworkAux();
+	}
+	RebuildBars();
+	int i = 0;
+	for (AuxBar *b : bars) {
+		if (i == 0)
+			b->SetCustomName(QStringLiteral("Palco centrale"));
+		else if (i == 1)
+			b->SetCustomName(QStringLiteral("Regia"));
+		b->SetNetwork(AuxNet::Protocol::Omt, i == 1, false);
+		i++;
+	}
+	if (!bars.empty())
+		bars.front()->SetLocked(true);
+
+	QWidget *host = parentWidget();
+	auto *dw = qobject_cast<QDockWidget *>(host);
+	if (dw) {
+		dw->setFloating(true);
+		dw->show();
+	}
+	QStringList widths = qEnvironmentVariable("AUX_UI_SNAPSHOT_WIDTHS", QStringLiteral("360,420,480,560,700"))
+				     .split(QLatin1Char(','), Qt::SkipEmptyParts);
+	QWidget *target = dw ? static_cast<QWidget *>(dw) : static_cast<QWidget *>(this);
+	for (const QString &w : widths) {
+		int width = w.trimmed().toInt();
+		if (width <= 0)
+			continue;
+		target->resize(width, std::max(sizeHint().height() + 40, 300));
+		for (int k = 0; k < 10; k++)
+			QCoreApplication::processEvents();
+		grab().save(QStringLiteral("%1/dock-%2.png").arg(dir).arg(width));
+	}
+	QFile f(QStringLiteral("%1/info.txt").arg(dir));
+	if (f.open(QIODevice::WriteOnly)) {
+		f.write(QStringLiteral("minimumSizeHint %1x%2\nsizeHint %3x%4\n")
+				.arg(minimumSizeHint().width())
+				.arg(minimumSizeHint().height())
+				.arg(sizeHint().width())
+				.arg(sizeHint().height())
+				.toUtf8());
+		for (AuxBar *b : bars)
+			f.write(QStringLiteral("bar %1 min %2\n").arg(b->DisplayName()).arg(b->minimumSizeHint().width()).toUtf8());
+	}
+	obs_log(LOG_INFO, "immagini del pannello salvate in %s", dir.toUtf8().constData());
 }

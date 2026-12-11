@@ -30,6 +30,9 @@ class AuxDock : public QWidget {
 	Q_OBJECT
 public:
 	explicit AuxDock(QWidget *parent = nullptr);
+	// Solo per le prove (variabile d'ambiente AUX_UI_SNAPSHOT_DIR): prepara uscite di esempio e
+	// salva immagini del pannello a varie larghezze
+	void DebugSnapshots(const QString &dir);
 	~AuxDock() override;
 
 	void Save(obs_data_t *data);
