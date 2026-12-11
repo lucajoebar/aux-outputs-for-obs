@@ -51,13 +51,8 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	thumbRefreshCombo->addItem(Tr("AuxOutputs.Thumbs.Realtime"), int(AuxThumbRefresh::Realtime));
 	thumbRefreshCombo->setCurrentIndex(thumbRefreshCombo->findData(int(thumbRefresh)));
 
-	// "ID tutte" e ⚙ chiudono la riga degli snapshot: tutta la parte alta del pannello sta su una riga
-	identifyAllButton = new QPushButton(Tr("AuxOutputs.Dock.IdentifyAll"), this);
-	identifyAllButton->setCheckable(true);
-	identifyAllButton->setToolTip(Tr("AuxOutputs.Dock.IdentifyAll.Tooltip"));
-	identifyAllButton->setStyleSheet(
-		QStringLiteral("QPushButton:checked { background:#f1c40f; color:black; font-weight:bold; }"));
-	auto *settingsButton = new QToolButton(this);
+	// ⚙ chiude la riga degli snapshot: tutta la parte alta del pannello sta su una riga
+	settingsButton = new QToolButton(this);
 	settingsButton->setText(QString::fromUtf8("\xE2\x9A\x99")); // ⚙
 	settingsButton->setToolTip(Tr("AuxOutputs.Dock.Settings"));
 	settingsButton->setPopupMode(QToolButton::InstantPopup);
@@ -66,7 +61,6 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	auto *settingsMenu = new QMenu(settingsButton);
 	settingsButton->setMenu(settingsMenu);
 	connect(settingsMenu, &QMenu::aboutToShow, this, [this, settingsMenu]() { FillSettingsMenu(settingsMenu); });
-	connect(identifyAllButton, &QPushButton::clicked, this, [this]() { IdentifyAll(!AnyIdentifying()); });
 
 	auto *snapRow = new QHBoxLayout;
 	snapRow->addWidget(new QLabel(Tr("AuxOutputs.Dock.Snapshots"), this));
@@ -93,7 +87,6 @@ AuxDock::AuxDock(QWidget *parent) : QWidget(parent)
 	snapRow->addWidget(snapshotRecallButton);
 	snapRow->addWidget(snapshotMenuButton);
 	snapRow->addSpacing(6);
-	snapRow->addWidget(identifyAllButton);
 	snapRow->addWidget(settingsButton);
 	lay->addLayout(snapRow);
 	connect(snapshotRecallButton, &QPushButton::clicked, this, &AuxDock::OnSnapshotRecallClicked);
@@ -842,8 +835,13 @@ bool AuxDock::AnyIdentifying() const
 
 void AuxDock::UpdateDockControls()
 {
-	QSignalBlocker blk(identifyAllButton);
-	identifyAllButton->setChecked(AnyIdentifying());
+	// Con le schermate ID accese l'ingranaggio diventa giallo: si spengono dal suo menu
+	const bool ident = AnyIdentifying();
+	settingsButton->setStyleSheet(
+		ident ? QStringLiteral("QToolButton { background:#f1c40f; color:black; border-radius:3px; }"
+				       "QToolButton::menu-indicator { image: none; width: 0; }")
+		      : QStringLiteral("QToolButton::menu-indicator { image: none; width: 0; }"));
+	settingsButton->setToolTip(Tr(ident ? "AuxOutputs.Dock.Settings.Identifying" : "AuxOutputs.Dock.Settings"));
 	UpdateSnapshotControls();
 }
 
@@ -1252,6 +1250,13 @@ void AuxDock::FillSettingsMenu(QMenu *menu)
 {
 	menu->clear();
 	menu->setToolTipsVisible(true);
+	QAction *ident = menu->addAction(Tr("AuxOutputs.Dock.IdentifyAll"));
+	ident->setCheckable(true);
+	ident->setChecked(AnyIdentifying());
+	ident->setToolTip(Tr("AuxOutputs.Dock.IdentifyAll.Tooltip"));
+	connect(ident, &QAction::triggered, this, [this]() { IdentifyAll(!AnyIdentifying()); });
+	menu->addSeparator();
+
 	QAction *inc = menu->addAction(Tr("AuxOutputs.Dock.IncludeMain"));
 	inc->setCheckable(true);
 	inc->setChecked(includeMain->isChecked());

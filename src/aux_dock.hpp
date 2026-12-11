@@ -21,6 +21,7 @@ class QLabel;
 class QMouseEvent;
 class QPushButton;
 class QMenu;
+class QToolButton;
 class QAction;
 class QScreen;
 class QVBoxLayout;
@@ -117,15 +118,15 @@ private:
 	void SetupBar(AuxBar *bar);
 	QVBoxLayout *barsLayout;
 	std::vector<AuxBar *> bars;
-	QMap<QString, QString> assignments;  // chiave monitor -> nome sorgente o id speciale
-	QMap<QString, QString> names;        // chiave monitor -> nome personalizzato dell'uscita
-	QMap<QString, QSize> netResolutions; // chiave -> risoluzione di rete (0×0 canvas, -1×-1 monitor)
-	QMap<QString, int> scaleModes;       // chiave monitor -> modalità scala (0=Fit, 1=Fill, 2=Stretch, 3=Center)
-	QSet<QString> onKeys;                // monitor che l'utente voleva accesi
-	QSet<QString> lockedKeys;            // uscite bloccate
-	QSet<QString> ndiKeys;               // uscite con l'invio NDI attivato
-	QSet<QString> omtKeys;               // uscite con l'invio OMT attivato
-	QPushButton *identifyAllButton = nullptr;
+	QMap<QString, QString> assignments;    // chiave monitor -> nome sorgente o id speciale
+	QMap<QString, QString> names;          // chiave monitor -> nome personalizzato dell'uscita
+	QMap<QString, QSize> netResolutions;   // chiave -> risoluzione di rete (0×0 canvas, -1×-1 monitor)
+	QMap<QString, int> scaleModes;         // chiave monitor -> modalità scala (0=Fit, 1=Fill, 2=Stretch, 3=Center)
+	QSet<QString> onKeys;                  // monitor che l'utente voleva accesi
+	QSet<QString> lockedKeys;              // uscite bloccate
+	QSet<QString> ndiKeys;                 // uscite con l'invio NDI attivato
+	QSet<QString> omtKeys;                 // uscite con l'invio OMT attivato
+	QToolButton *settingsButton = nullptr; // ⚙: impostazioni e "Identifica tutte"
 	QList<Snapshot> snapshots;
 	QString lastSnapshot; // ultimo snapshot richiamato o salvato
 	QComboBox *snapshotCombo = nullptr;
