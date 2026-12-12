@@ -106,7 +106,7 @@ Ogni risposta contiene `"success": true`, oppure `"success": false` con un messa
 ## Evento
 `AuxStateChanged` viene emesso un attimo dopo **qualsiasi** cambiamento: anche se avviene dal pannello, quando cambiano i monitor e quando scene o fonti vengono aggiunte, rinominate o rimosse. I dati hanno la stessa forma della risposta di `GetState` (senza `success`).
 
-Il modulo OBS di Companion mostra l'ultimo evento vendor nelle variabili `vendor_event_name`, `vendor_event_type` e `vendor_event_data`. Poiché ogni evento contiene lo stato completo, quelle variabili contengono sempre l'ultimo stato di tutte le uscite e si possono usare per costruire pulsanti che lo riflettono. È disponibile un modulo Companion già pronto (`companion-module-aux-outputs`, dalla 1.0.0 per snapshot, identificazione e blocco): offre azioni con menu a tendina, feedback, variabili e preset, così non devi scrivere le richieste a mano.
+Il modulo OBS di Companion mostra l'ultimo evento vendor nelle variabili `vendor_event_name`, `vendor_event_type` e `vendor_event_data`. Poiché ogni evento contiene lo stato completo, quelle variabili contengono sempre l'ultimo stato di tutte le uscite e si possono usare per costruire pulsanti che lo riflettono. È disponibile un modulo Companion già pronto ([companion-module-aux-outputs](https://github.com/lucajoebar/companion-module-aux-outputs), dalla 1.0.0 per snapshot, identificazione e blocco): offre azioni con menu a tendina, feedback, variabili e preset, così non devi scrivere le richieste a mano.
 
 ## Note
 - Le richieste funzionano solo con OBS in esecuzione e il plugin caricato. Durante il cambio di scene collection il plugin spegne brevemente le uscite.

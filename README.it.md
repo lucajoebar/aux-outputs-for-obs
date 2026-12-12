@@ -119,7 +119,7 @@ Tutto viene salvato **nella scene collection** attiva: sorgente di ogni uscita, 
 - **Sorgente eliminata o rinominata:** se elimini la scena o la fonte assegnata, l'uscita torna a nero. Se la rinomini, l'uscita la segue.
 
 ### Controllo remoto (Companion)
-Il plugin si può pilotare da **Bitfocus Companion**, Stream Deck o qualsiasi client WebSocket tramite obs-websocket, integrato in OBS: scegliere la sorgente di ogni uscita, accenderle e spegnerle, cambiare la modalità di scala, mostrare la schermata di identificazione, bloccare le uscite, salvare e richiamare snapshot, leggere lo stato e ricevere un evento a ogni cambiamento. È disponibile un modulo Companion già pronto. Vedi [COMPANION.it.md](COMPANION.it.md).
+Il plugin si può pilotare da **Bitfocus Companion**, Stream Deck o qualsiasi client WebSocket tramite obs-websocket, integrato in OBS: scegliere la sorgente di ogni uscita, accenderle e spegnerle, cambiare la modalità di scala, mostrare la schermata di identificazione, bloccare le uscite, salvare e richiamare snapshot, leggere lo stato e ricevere un evento a ogni cambiamento. È disponibile un [modulo Companion](https://github.com/lucajoebar/companion-module-aux-outputs) già pronto. Vedi [COMPANION.it.md](COMPANION.it.md).
 
 ---
 

@@ -106,7 +106,7 @@ Every response contains `"success": true`, or `"success": false` with an `"error
 ## Event
 `AuxStateChanged` is emitted a moment after **any** change, including changes made from the dock itself, when monitors change, and when scenes or sources are added, renamed or removed. Its data has the same shape as the `GetState` response (without `success`).
 
-Companion's OBS module shows the last vendor event in the variables `vendor_event_name`, `vendor_event_type` and `vendor_event_data`. Since each event carries the complete state, those variables always hold the latest state of all outputs and can be used to build buttons that reflect it. A ready-made Companion module is available (`companion-module-aux-outputs`, 1.0.0 or later for snapshots, identify and lock): it offers actions with dropdowns, feedback, variables and presets, so you do not have to write the requests by hand.
+Companion's OBS module shows the last vendor event in the variables `vendor_event_name`, `vendor_event_type` and `vendor_event_data`. Since each event carries the complete state, those variables always hold the latest state of all outputs and can be used to build buttons that reflect it. A ready-made Companion module is available ([companion-module-aux-outputs](https://github.com/lucajoebar/companion-module-aux-outputs), 1.0.0 or later for snapshots, identify and lock): it offers actions with dropdowns, feedback, variables and presets, so you do not have to write the requests by hand.
 
 ## Notes
 - Requests only work while OBS is running and the plugin is loaded. During a scene collection change the outputs are briefly turned off by the plugin.

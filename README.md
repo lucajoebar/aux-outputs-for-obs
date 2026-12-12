@@ -119,7 +119,7 @@ Everything is saved **inside the active scene collection**: each output's source
 - **Deleted or renamed source:** if you delete the assigned scene or source, the output goes to black. If you rename it, the output follows it.
 
 ### Remote control (Companion)
-The plugin can be driven from **Bitfocus Companion**, Stream Deck or any WebSocket client through obs-websocket, which is built into OBS: choose the source of each output, turn outputs on or off, change the scale mode, show the identify screen, lock outputs, save and recall snapshots, read the state, and receive an event whenever something changes. A ready-made Companion module is available. See [COMPANION.md](COMPANION.md).
+The plugin can be driven from **Bitfocus Companion**, Stream Deck or any WebSocket client through obs-websocket, which is built into OBS: choose the source of each output, turn outputs on or off, change the scale mode, show the identify screen, lock outputs, save and recall snapshots, read the state, and receive an event whenever something changes. A ready-made [Companion module](https://github.com/lucajoebar/companion-module-aux-outputs) is available. See [COMPANION.md](COMPANION.md).
 
 ---
 
