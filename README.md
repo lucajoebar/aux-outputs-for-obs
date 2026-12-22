@@ -4,7 +4,7 @@
 
 An OBS Studio plugin that turns every monitor or projector connected to your computer into an **independent aux output**, like the aux outputs of a video mixer. For each output you choose what to show (a scene, a single source, or OBS's Program or Preview) without using OBS's built-in projectors and without touching what is currently on air.
 
-Works on **Windows 10/11 (64-bit)** and **macOS 13 or later** (Apple Silicon and Intel). Requires OBS Studio **33.0 or later**: it is built against OBS 33.0.1, and OBS refuses plugins built for a newer version than its own.
+Works on **Windows 10/11 (64-bit)** and **macOS 13 or later** (Apple Silicon and Intel). Requires OBS Studio **33.0 or later**: it is built against OBS 33.0.3, and OBS refuses plugins built for a newer version than its own (only major.minor counts, so any 33.0.x is fine).
 
 > Aux Outputs for OBS is an independent project, not made or endorsed by the OBS Project. Up to version 0.7 it was called *OBS Aux Outputs*.
 
