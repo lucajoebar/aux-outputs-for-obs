@@ -557,16 +557,20 @@ std::unique_ptr<Announcer> g_announcer;
 
 std::string FullName(const std::string &name)
 {
-	const std::string machine = MachineName();
-	std::string n = name;
-	const size_t fixed = machine.size() + 3; // " (" e ")"
-	if (fixed + n.size() > kMaxFullName && fixed < kMaxFullName) {
-		size_t len = kMaxFullName - fixed;
-		while (len > 0 && ((unsigned char)n[len] & 0xC0) == 0x80)
-			len--; // non spezza un carattere UTF-8
-		n.resize(len);
-		n.erase(n.find_last_not_of(' ') + 1);
-	}
+	// Non spezza un carattere UTF-8 e non lascia spazi in fondo
+	auto shorten = [](std::string &s, size_t len) {
+		if (s.size() <= len)
+			return;
+		while (len > 0 && ((unsigned char)s[len] & 0xC0) == 0x80)
+			len--;
+		s.resize(len);
+		s.erase(s.find_last_not_of(' ') + 1);
+	};
+	const size_t room = kMaxFullName - 3; // " (" e ")"
+	std::string machine = MachineName(), n = name;
+	// Si accorcia il nome dell'uscita; quello del computer solo se da solo occuperebbe quasi tutto
+	shorten(machine, room - std::min<size_t>(n.size(), 24));
+	shorten(n, room - machine.size());
 	return machine + " (" + n + ")";
 }
 

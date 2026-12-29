@@ -169,6 +169,19 @@ jobs:
           .\omt\omt_selftest.exe check 12
           exit $LASTEXITCODE
 
+      - name: Nomi particolari, plugin e mittente ufficiale
+        if: always()
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          foreach ($m in 'announce','official') {
+            $p = foreach ($n in 'Semplice','Punto 2.0',"Caff$([char]0xE8)") {
+              Start-Process .\omt\omt_selftest.exe -ArgumentList $m,"`"$n`"",'25' -PassThru -NoNewWindow }
+            Start-Sleep 10
+            Write-Host "${m}:"; .\omt\omt_selftest.exe list 8
+            $p | ForEach-Object { $_.WaitForExit() }
+          }
+
       - name: Uscita terminata di colpo e ripartita
         if: always()
         shell: pwsh
@@ -223,6 +236,8 @@ jobs:
           cmake -S tests -B build_tests
           cmake --build build_tests --parallel
           cp build_tests/omt_selftest omt/
+          # Il nome di queste macchine supera da solo il limite di 63 caratteri del DNS
+          sudo scutil --set HostName runner-mac
 
       - name: Verifiche
         run: ./omt/omt_selftest check 12

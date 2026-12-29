@@ -5,6 +5,7 @@
 //   omt_selftest soak <secondi> [uscite] 1080p60 con un ricevitore per uscita
 //   omt_selftest crash <nome>           annuncia un'uscita e termina di colpo, senza ritirarla
 //   omt_selftest announce <nome> <s>    annuncia un'uscita per qualche secondo
+//   omt_selftest official <nome> <s>    lo stesso con il mittente ufficiale, per confronto
 //   omt_selftest list <secondi>         sorgenti viste in rete
 
 #include "../src/omt/omt_sender.hpp"
@@ -23,7 +24,9 @@
 #include <thread>
 #include <vector>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <shellapi.h>
+#else
 #include <dlfcn.h>
 #include <sys/resource.h>
 #ifdef __APPLE__
@@ -487,6 +490,19 @@ void CheckAll(double seconds)
 
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+	std::vector<std::string> utf8;
+	std::vector<char *> args; // gli argomenti di main arrivano nella codifica locale, qui serve UTF-8
+	LPWSTR *w = CommandLineToArgvW(GetCommandLineW(), &argc);
+	for (int i = 0; i < argc; i++) {
+		char b[1024] = {};
+		WideCharToMultiByte(CP_UTF8, 0, w[i], -1, b, sizeof(b), nullptr, nullptr);
+		utf8.push_back(b);
+	}
+	for (auto &x : utf8)
+		args.push_back(x.data());
+	argv = args.data();
+#endif
 	const std::string mode = argc > 1 ? argv[1] : "check";
 	auto arg = [&](int i, double d) {
 		return argc > i ? atof(argv[i]) : d;
@@ -507,6 +523,11 @@ int main(int argc, char **argv)
 	if (!LoadLibrariesForTest()) {
 		printf("libomt e libvmx non trovate accanto al programma\n");
 		return 2;
+	}
+	if (mode == "official") { // come announce, ma con il mittente ufficiale
+		lib.sendCreate(argc > 2 ? argv[2] : "Prova", OMTQuality_Default);
+		Wait(arg(3, 5));
+		return 0;
 	}
 	if (mode == "list") {
 		Sources();
