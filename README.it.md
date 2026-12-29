@@ -99,7 +99,7 @@ Ogni uscita può essere inviata anche in rete, con i pulsanti **NDI** e **OMT** 
 - **Nome in rete**: il nome dell'uscita (rinominala per dare allo stream un nome fisso), altrimenti `AUX n` / `NET n`. In rete compare come `COMPUTER (nome)`.
 - **Audio**, come fa DistroAV: con *Program* il mix principale di OBS (traccia 1); con una fonte singola che ha audio (media, cattura, VLC…) l'audio di quella fonte; scene, *Preview* e *Nero* vanno senza audio.
 - **NDI** viene inviato in NDI High Bandwidth e richiede il **runtime NDI** sul computer di OBS: installa [NDI Tools](https://ndi.video/tools/) (gratuito) e riavvia OBS. Se manca, attivando NDI compare un promemoria con il link per scaricarlo. NDI HX non è supportato.
-- **OMT** (Open Media Transport, open source) non richiede niente: le sue librerie si installano con il plugin.
+- **OMT** (Open Media Transport, open source) non richiede niente: l'invio è compilato nel plugin, che quindi convive con il plugin OMT ufficiale (*omtplugin*). Su Intel e AMD serve un processore con istruzioni AVX2 (in pratica, dal 2013 in poi). Valgono le impostazioni comuni di OMT (porte e discovery server in `settings.xml`). Su Windows evita le lettere accentate nel nome dell'uscita: negli elenchi delle sorgenti OMT può non comparire.
 - Finché **nessun ricevitore è collegato**, lo stream non usa GPU né CPU: disegno e codifica partono quando qualcuno si collega.
 - Su Windows, la prima volta che parte uno stream il firewall può chiedere di autorizzare OBS: senza autorizzazione gli altri computer non vedono lo stream.
 
@@ -198,11 +198,12 @@ In alternativa, GitHub Actions compila tutto: a ogni commit sul branch `main` pr
 - `src/aux_pattern.*`: la schermata di identificazione e test
 - `src/aux_hotkeys.*`: le hotkey di OBS
 - `src/aux_common.*`: funzioni comuni (testi, elenchi delle sorgenti)
-- `src/aux_net.*`: uscite di rete (NDI e OMT): cattura, audio e invio; in `src/ndi/` ci sono gli header pubblici dell'SDK NDI (MIT) e in `src/omt/` l'header di libomt (MIT)
+- `src/aux_net.*`: uscite di rete (NDI e OMT): cattura, audio e invio; in `src/ndi/` ci sono gli header pubblici dell'SDK NDI (MIT)
+- `src/omt/`: il mittente OMT in C++, l'annuncio in rete e il codec VMX (MIT); `tests/` lo prova con il ricevitore ufficiale, senza OBS
 - `src/aux_websocket.*`: controllo remoto tramite obs-websocket (vendor `obs-aux-outputs`); `src/obs-websocket-api.h` è l'header ufficiale di obs-websocket
 - `data/locale/*.ini`: i testi dell'interfaccia (`en-US.ini` è la base e il ripiego, `it-IT.ini` la traduzione italiana)
 
 ## Licenza
 Vedi il file `LICENSE` (GNU GPL v2, come il template di partenza).
 
-Il supporto OMT usa libomt e libvmx di [Open Media Transport](https://github.com/openmediatransport) (licenza MIT, inclusa in `data/OMT-LICENSE.txt`). NDI® è un marchio registrato di Vizrt NDI AB; il plugin usa il runtime NDI installato dall'utente e non lo include.
+L'invio OMT segue il protocollo di [Open Media Transport](https://github.com/openmediatransport) e contiene il suo codec VMX, libvmx (licenza MIT, inclusa in `data/OMT-LICENSE.txt`). NDI® è un marchio registrato di Vizrt NDI AB; il plugin usa il runtime NDI installato dall'utente e non lo include.

@@ -99,7 +99,7 @@ Every output can also be sent to the network, with the **NDI** and **OMT** butto
 - **Network name**: the output's name (rename the output to give the stream a fixed name), otherwise `AUX n` / `NET n`. On the network it appears as `COMPUTER (name)`.
 - **Audio**, as DistroAV does: with *Program* the main OBS mix (track 1); with a single source that has audio (media, capture, VLC…) the audio of that source; scenes, *Preview* and *Black* are sent without audio.
 - **NDI** is sent as NDI High Bandwidth and needs the **NDI runtime** on the OBS computer: install [NDI Tools](https://ndi.video/tools/) (free) and restart OBS. If it is missing, turning NDI on shows a reminder with the download link. NDI HX is not supported.
-- **OMT** (Open Media Transport, open source) needs nothing: its libraries are installed with the plugin.
+- **OMT** (Open Media Transport, open source) needs nothing: sending is built into the plugin, so it can run next to the official OMT plugin (*omtplugin*). On Intel and AMD it needs a CPU with AVX2 instructions (in practice, 2013 or later). The shared OMT settings apply (ports and discovery server in `settings.xml`). On Windows avoid accented letters in the output name: it may not appear in OMT source lists.
 - While **no receiver is connected**, the stream uses no GPU or CPU: drawing and encoding start when someone connects.
 - On Windows the first time a stream starts the firewall may ask to allow OBS: without that, other computers do not see the stream.
 
@@ -198,11 +198,12 @@ Alternatively, GitHub Actions builds everything: every commit on the `main` bran
 - `src/aux_pattern.*`: the identify and test screen
 - `src/aux_hotkeys.*`: OBS hotkeys
 - `src/aux_common.*`: shared helpers (texts, source lists)
-- `src/aux_net.*`: network outputs (NDI and OMT): capture, audio and sending; `src/ndi/` holds the public NDI SDK headers (MIT) and `src/omt/` the libomt header (MIT)
+- `src/aux_net.*`: network outputs (NDI and OMT): capture, audio and sending; `src/ndi/` holds the public NDI SDK headers (MIT)
+- `src/omt/`: the OMT sender in C++, the network announcement and the VMX codec (MIT); `tests/` checks it against the official receiver, without OBS
 - `src/aux_websocket.*`: remote control through obs-websocket (vendor `obs-aux-outputs`); `src/obs-websocket-api.h` is the official obs-websocket header
 - `data/locale/*.ini`: interface texts (`en-US.ini` is the base and fallback, `it-IT.ini` is the Italian translation)
 
 ## License
 See the `LICENSE` file (GNU GPL v2, like the template this project started from).
 
-OMT support uses libomt and libvmx from [Open Media Transport](https://github.com/openmediatransport) (MIT license, included in `data/OMT-LICENSE.txt`). NDI® is a registered trademark of Vizrt NDI AB; the plugin uses the NDI runtime installed by the user and does not include it.
+OMT sending follows the [Open Media Transport](https://github.com/openmediatransport) protocol and includes its VMX codec, libvmx (MIT license, included in `data/OMT-LICENSE.txt`). NDI® is a registered trademark of Vizrt NDI AB; the plugin uses the NDI runtime installed by the user and does not include it.

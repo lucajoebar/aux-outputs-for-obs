@@ -36,7 +36,7 @@ Every request that acts on an output identifies it with one of:
 | `DeleteSnapshot` | `name` | Deletes a snapshot (1.0.0) |
 | `RenameSnapshot` | `name`, `newName` | Renames a snapshot, keeping its place in the list (1.0.0) |
 | `SetNetworkResolution` | `aux` or `screen`, `resolution` (`"canvas"`, `"monitor"` or `"1920x1080"`) | Sets the resolution of the output's NDI/OMT stream; the stream keeps running (1.2.0) |
-| `SetNetwork` | `aux` or `screen`, `protocol` (`"ndi"` or `"omt"`), optional `on` | Sends the output over NDI or OMT, or stops it; without `on` it toggles. Errors: `NDI runtime not installed`, `OMT libraries not available` (1.1.0) |
+| `SetNetwork` | `aux` or `screen`, `protocol` (`"ndi"` or `"omt"`), optional `on` | Sends the output over NDI or OMT, or stops it; without `on` it toggles. Errors: `NDI runtime not installed`, `OMT not supported by this CPU` (1.1.0) |
 
 A **locked** output refuses `SetSource`, `SetOnAir`, `SetScaleMode` and turning on `SetIdentify` with the error `Output locked`; `AllOff` and `RecallSnapshot` skip it. Only `SetLock` changes it.
 

@@ -36,7 +36,7 @@ Ogni richiesta che agisce su un'uscita la identifica con uno di questi campi:
 | `DeleteSnapshot` | `name` | Elimina uno snapshot (1.0.0) |
 | `RenameSnapshot` | `name`, `newName` | Rinomina uno snapshot, che resta nella stessa posizione dell'elenco (1.0.0) |
 | `SetNetworkResolution` | `aux` o `screen`, `resolution` (`"canvas"`, `"monitor"` oppure `"1920x1080"`) | Imposta la risoluzione dello stream NDI/OMT dell'uscita; lo stream non si interrompe (1.2.0) |
-| `SetNetwork` | `aux` o `screen`, `protocol` (`"ndi"` o `"omt"`), `on` facoltativo | Invia l'uscita in NDI o OMT, o la ferma; senza `on` inverte lo stato. Errori: `NDI runtime not installed`, `OMT libraries not available` (1.1.0) |
+| `SetNetwork` | `aux` o `screen`, `protocol` (`"ndi"` o `"omt"`), `on` facoltativo | Invia l'uscita in NDI o OMT, o la ferma; senza `on` inverte lo stato. Errori: `NDI runtime not installed`, `OMT not supported by this CPU` (1.1.0) |
 
 Un'uscita **bloccata** rifiuta `SetSource`, `SetOnAir`, `SetScaleMode` e l'accensione di `SetIdentify` con l'errore `Output locked`; `AllOff` e `RecallSnapshot` la saltano. Solo `SetLock` la cambia.
 
