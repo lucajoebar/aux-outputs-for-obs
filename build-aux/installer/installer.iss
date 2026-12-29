@@ -46,6 +46,9 @@ Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\obs-aux-outputs"
 ; Fino alla 1.0.1 la dll stava in bin\64bit (formato che OBS 33 segna come "Legacy"): ora sta
 ; accanto a data. Se la vecchia copia restasse, OBS la segnalerebbe come duplicato.
 Type: filesandordirs; Name: "{app}\bin"
+; Fino alla 1.2 il plugin portava con sé libomt e libvmx: ora l'invio OMT è compilato nel plugin
+Type: files; Name: "{app}\libomt.dll"
+Type: files; Name: "{app}\libvmx.dll"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion

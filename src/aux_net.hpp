@@ -21,13 +21,17 @@
 
 #include "aux_output.hpp"
 
+namespace Omt {
+class Sender;
+}
+
 namespace AuxNet {
 
 enum class Protocol { Ndi, Omt };
 
-// Librerie: NDI usa il runtime installato dall'utente (NDI Tools o NDI Runtime), caricato alla prima
-// richiesta. OMT usa le librerie installate accanto al plugin, caricate solo quando si accende
-// un'uscita OMT: OmtAvailable() controlla che i file esistano, senza caricarli.
+// NDI usa il runtime installato dall'utente (NDI Tools o NDI Runtime), caricato solo quando si accende
+// un'uscita NDI: NdiAvailable() controlla che il file esista, senza caricarlo. OMT è compilato nel
+// plugin: OmtAvailable() dice se il processore è adatto.
 bool NdiAvailable();
 bool OmtAvailable();
 bool Available(Protocol p);
@@ -110,7 +114,8 @@ private:
 	AuxAudioMode audioMode = AuxAudioMode::None;
 	obs_source_t *audioSource = nullptr; // sorgente agganciata per l'audio (riferimento forte)
 	bool audioHooked = false;
-	bool showing = false; // abbiamo chiamato obs_source_inc_showing sulla sorgente
+	uint64_t audioAdjust = 0, audioNext = 0; // solo il thread audio della sorgente, vedi SourceAudioCallback
+	bool showing = false;                    // abbiamo chiamato obs_source_inc_showing sulla sorgente
 
 	// Condivisi con il thread grafico (protetti da mtx)
 	std::mutex mtx;
@@ -131,7 +136,7 @@ private:
 
 	// Invio (thread di lavoro)
 	void *ndiSender = nullptr; // NDIlib_send_instance_t
-	void *omtSender = nullptr; // omt_send_t*
+	std::unique_ptr<Omt::Sender> omtSender;
 	uint32_t fpsNum = 30, fpsDen = 1;
 	bool colorBt601 = false;
 	// Nessun ricevitore collegato: niente rendering, lettura e codifica (si controlla due volte al secondo)

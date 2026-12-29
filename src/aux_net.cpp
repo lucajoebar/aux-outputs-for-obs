@@ -10,8 +10,7 @@
 #include <util/platform.h>
 
 #include "ndi/Processing.NDI.Lib.h"
-#define OMT_NO_AUTOLINK // la libreria si carica a runtime (Omt())
-#include "omt/libomt.h"
+#include "omt/omt_sender.hpp"
 
 #include <QByteArray>
 #include <algorithm>
@@ -83,156 +82,120 @@ std::string EnvDir(const char *var)
 	return v ? std::string(v) : std::string();
 }
 
-// Cartella in cui si trova il binario del plugin (su macOS: Contents/MacOS del bundle)
-std::string ModuleDir()
-{
-	const char *bin = obs_get_module_binary_path(obs_current_module());
-	if (!bin)
-		return std::string();
-	std::string p(bin);
-	size_t sep = p.find_last_of("/\\");
-	return sep == std::string::npos ? std::string() : p.substr(0, sep);
-}
-
-// NDI: un nuovo tentativo di caricamento al massimo ogni pochi secondi (le richieste remote
-// leggono la disponibilità spesso)
-constexpr uint64_t kRetryNs = 3000000000ULL;
-
 // ---- NDI
+//
+// Si carica solo quando si accende un'uscita NDI. Il runtime è uno solo per tutto il computer: se un
+// altro plugin (DistroAV) l'ha già caricato si usa quella stessa copia, e alla chiusura non la si
+// spegne, perché potrebbe essere ancora in uso.
 
 LibHandle g_ndiLib = nullptr;
 const NDIlib_v6 *g_ndi = nullptr;
-uint64_t g_ndiLastTry = 0;
-bool g_ndiTried = false;
+bool g_ndiShared = false;
+
+// Percorsi completi, in ordine di preferenza
+std::vector<std::string> NdiPaths()
+{
+	std::vector<std::string> paths;
+#ifdef _WIN32
+	for (const char *var : {"NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5"}) {
+		std::string d = EnvDir(var);
+		if (!d.empty())
+			paths.push_back(d + "\\" NDILIB_LIBRARY_NAME);
+	}
+	wchar_t found[MAX_PATH]; // nel percorso di sistema
+	const DWORD n = SearchPathA(nullptr, NDILIB_LIBRARY_NAME, nullptr, 0, nullptr, nullptr)
+				? SearchPathW(nullptr, L"" NDILIB_LIBRARY_NAME, nullptr, MAX_PATH, found, nullptr)
+				: 0;
+	if (n > 0 && n < MAX_PATH) {
+		char *utf8 = nullptr;
+		if (os_wcs_to_utf8_ptr(found, 0, &utf8) && utf8)
+			paths.push_back(utf8);
+		bfree(utf8);
+	}
+#elif defined(__APPLE__)
+	for (const char *var : {"NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5"}) {
+		std::string d = EnvDir(var);
+		if (!d.empty())
+			paths.push_back(d + "/libndi.dylib");
+	}
+	paths.push_back("/usr/local/lib/libndi.dylib");
+	paths.push_back("/Library/NDI SDK for Apple/lib/macOS/libndi.dylib");
+#else
+	for (const char *dir : {"/usr/lib", "/usr/lib64", "/usr/local/lib", "/usr/lib/x86_64-linux-gnu"})
+		for (const char *file : {"/libndi.so.6", "/libndi.so.5"})
+			paths.push_back(std::string(dir) + file);
+#endif
+	return paths;
+}
+
+// La copia già in memoria, se c'è (con un riferimento in più)
+LibHandle LoadedNdi(const std::vector<std::string> &paths, std::string &path)
+{
+#ifdef _WIN32
+	(void)paths;
+	HMODULE h = nullptr;
+	if (!GetModuleHandleExA(0, NDILIB_LIBRARY_NAME, &h))
+		return nullptr;
+	path = NDILIB_LIBRARY_NAME;
+	return h;
+#else
+	for (const std::string &p : paths) {
+		if (void *h = dlopen(p.c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_NOLOAD)) {
+			path = p;
+			return h;
+		}
+	}
+	return nullptr;
+#endif
+}
+
+// Solo un controllo sui file: non carica niente
+bool NdiInstalled()
+{
+	const std::vector<std::string> paths = NdiPaths();
+	return std::any_of(paths.begin(), paths.end(), [](const std::string &p) { return os_file_exists(p.c_str()); });
+}
+
+bool UseNdi(LibHandle h, const std::string &path, bool shared)
+{
+	using LoadFn = const NDIlib_v6 *(*)(void);
+	auto load = reinterpret_cast<LoadFn>(Sym(h, "NDIlib_v6_load"));
+	const NDIlib_v6 *api = load ? load() : nullptr;
+	if (!api || !api->initialize || !api->initialize()) {
+		obs_log(LOG_WARNING, "runtime NDI trovato ma non inizializzato: %s", path.c_str());
+		FreeLib(h);
+		return false;
+	}
+	g_ndiLib = h;
+	g_ndi = api;
+	g_ndiShared = shared;
+	obs_log(LOG_INFO, "runtime NDI %s: %s (%s)", shared ? "già caricato da un altro plugin" : "caricato",
+		path.c_str(), api->version ? api->version() : "?");
+	return true;
+}
 
 const NDIlib_v6 *Ndi()
 {
 	if (g_ndi)
 		return g_ndi;
-	uint64_t now = os_gettime_ns();
-	if (g_ndiTried && now - g_ndiLastTry < kRetryNs)
-		return nullptr;
-	g_ndiTried = true;
-	g_ndiLastTry = now;
-
-	std::vector<std::string> candidates;
-#ifdef _WIN32
-	for (const char *var : {"NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5"}) {
-		std::string d = EnvDir(var);
-		if (!d.empty())
-			candidates.push_back(d + "\\" NDILIB_LIBRARY_NAME);
-	}
-	candidates.push_back(NDILIB_LIBRARY_NAME); // nel percorso di sistema
-#elif defined(__APPLE__)
-	for (const char *var : {"NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5"}) {
-		std::string d = EnvDir(var);
-		if (!d.empty())
-			candidates.push_back(d + "/libndi.dylib");
-	}
-	candidates.push_back("/usr/local/lib/libndi.dylib");
-	candidates.push_back("/Library/NDI SDK for Apple/lib/macOS/libndi.dylib");
-#else
-	candidates.push_back("libndi.so.6");
-	candidates.push_back("libndi.so.5");
-#endif
-
-	for (const std::string &path : candidates) {
-		LibHandle h = LoadLib(path);
-		if (!h)
-			continue;
-		using LoadFn = const NDIlib_v6 *(*)(void);
-		auto load = reinterpret_cast<LoadFn>(Sym(h, "NDIlib_v6_load"));
-		const NDIlib_v6 *api = load ? load() : nullptr;
-		if (api && api->initialize && api->initialize()) {
-			g_ndiLib = h;
-			g_ndi = api;
-			const char *ver = api->version ? api->version() : "?";
-			obs_log(LOG_INFO, "runtime NDI caricato: %s (%s)", path.c_str(), ver);
+	const std::vector<std::string> paths = NdiPaths();
+	std::string path;
+	if (LibHandle h = LoadedNdi(paths, path))
+		return UseNdi(h, path, true) ? g_ndi : nullptr; // mai una seconda copia accanto alla prima
+	for (const std::string &p : paths) {
+		LibHandle h = LoadLib(p);
+		if (h && UseNdi(h, p, false))
 			return g_ndi;
-		}
-		obs_log(LOG_WARNING, "runtime NDI trovato ma non inizializzato: %s", path.c_str());
-		FreeLib(h);
 	}
 	obs_log(LOG_INFO, "runtime NDI non trovato: le uscite NDI non sono disponibili");
 	return nullptr;
 }
 
-// ---- OMT (libomt + codec libvmx, installati accanto al plugin)
-//
-// Si caricano solo quando si accende un'uscita OMT: libomt contiene un runtime .NET e non si può più
-// scaricare, e nel processo di OBS può esserci già quello del plugin OMT ufficiale (omtplugin).
+// ---- OMT: il mittente è compilato nel plugin (src/omt), non c'è niente da caricare
 
-struct OmtApi {
-	omt_send_t *(*send_create)(const char *, OMTQuality) = nullptr;
-	void (*send_destroy)(omt_send_t *) = nullptr;
-	int (*send)(omt_send_t *, OMTMediaFrame *) = nullptr;
-	int (*send_connections)(omt_send_t *) = nullptr; // facoltativa
-};
-
-LibHandle g_vmxLib = nullptr;
-LibHandle g_omtLib = nullptr;
-OmtApi g_omt;
-bool g_omtOk = false;
-
-struct OmtFiles {
-	std::string dir, vmx, omt;
-};
-
-OmtFiles OmtPaths()
+void OmtLog(bool warning, const std::string &text)
 {
-	OmtFiles f;
-	f.dir = ModuleDir();
-	if (f.dir.empty())
-		return f;
-#ifdef _WIN32
-	f.vmx = f.dir + "\\libvmx.dll";
-	f.omt = f.dir + "\\libomt.dll";
-#elif defined(__APPLE__)
-	f.vmx = f.dir + "/libvmx.dylib";
-	f.omt = f.dir + "/libomt.dylib";
-#else
-	f.vmx = f.dir + "/libvmx.so";
-	f.omt = f.dir + "/libomt.so";
-#endif
-	return f;
-}
-
-// Solo un controllo sui file: non carica niente
-bool OmtInstalled()
-{
-	const OmtFiles f = OmtPaths();
-	return !f.dir.empty() && os_file_exists(f.vmx.c_str()) && os_file_exists(f.omt.c_str());
-}
-
-const OmtApi *Omt()
-{
-	if (g_omtOk)
-		return &g_omt;
-	const OmtFiles files = OmtPaths();
-	if (files.dir.empty())
-		return nullptr;
-	// libomt cerca il codec per nome: caricandolo prima dal percorso completo, il sistema lo
-	// trova già in memoria anche se la cartella del plugin non è nel percorso di ricerca.
-	if (!g_vmxLib)
-		g_vmxLib = LoadLib(files.vmx);
-	if (!g_omtLib)
-		g_omtLib = LoadLib(files.omt);
-	if (!g_vmxLib || !g_omtLib) {
-		obs_log(LOG_WARNING, "librerie OMT non caricate da %s", files.dir.c_str());
-		return nullptr;
-	}
-	g_omt.send_create = reinterpret_cast<decltype(g_omt.send_create)>(Sym(g_omtLib, "omt_send_create"));
-	g_omt.send_destroy = reinterpret_cast<decltype(g_omt.send_destroy)>(Sym(g_omtLib, "omt_send_destroy"));
-	g_omt.send = reinterpret_cast<decltype(g_omt.send)>(Sym(g_omtLib, "omt_send"));
-	g_omt.send_connections =
-		reinterpret_cast<decltype(g_omt.send_connections)>(Sym(g_omtLib, "omt_send_connections"));
-	if (!g_omt.send_create || !g_omt.send_destroy || !g_omt.send) {
-		obs_log(LOG_WARNING, "libomt senza le funzioni attese");
-		return nullptr;
-	}
-	g_omtOk = true;
-	obs_log(LOG_INFO, "librerie OMT caricate da %s", files.dir.c_str());
-	return &g_omt;
+	obs_log(warning ? LOG_WARNING : LOG_INFO, "%s", text.c_str());
 }
 
 // NDI e OMT non accettano alcuni caratteri nei nomi delle sorgenti
@@ -253,12 +216,12 @@ namespace AuxNet {
 
 bool NdiAvailable()
 {
-	return Ndi() != nullptr;
+	return NdiInstalled();
 }
 
 bool OmtAvailable()
 {
-	return OmtInstalled();
+	return Omt::Supported();
 }
 
 bool Available(Protocol p)
@@ -268,13 +231,13 @@ bool Available(Protocol p)
 
 void Unload()
 {
-	if (g_ndi) {
+	Omt::StopAnnouncing();
+	if (g_ndi && !g_ndiShared) {
 		g_ndi->destroy();
-		g_ndi = nullptr;
+		FreeLib(g_ndiLib);
 	}
-	FreeLib(g_ndiLib);
+	g_ndi = nullptr;
 	g_ndiLib = nullptr;
-	// libomt (runtime .NET compilato) resta caricata fino alla chiusura del processo
 }
 
 const char *NdiDownloadUrl()
@@ -286,7 +249,7 @@ const char *NdiDownloadUrl()
 
 // ---------------------------------------------------------------- AuxNetOutput
 
-AuxNetOutput::AuxNetOutput() {}
+AuxNetOutput::AuxNetOutput() = default;
 
 AuxNetOutput::~AuxNetOutput()
 {
@@ -317,8 +280,8 @@ bool AuxNetOutput::SetEnabled(AuxNet::Protocol p, bool on)
 {
 	if (on && !AuxNet::Available(p))
 		return false;
-	// I file ci sono, ma vanno anche caricati: succede solo qui, quando si accende un'uscita OMT
-	if (on && p == AuxNet::Protocol::Omt && !Omt())
+	// Il runtime NDI c'è, ma va anche caricato: succede solo qui, quando si accende un'uscita NDI
+	if (on && p == AuxNet::Protocol::Ndi && !Ndi())
 		return false;
 	bool &flag = (p == AuxNet::Protocol::Ndi) ? ndiOn : omtOn;
 	if (flag == on)
@@ -418,10 +381,10 @@ void AuxNetOutput::Start()
 			obs_log(LOG_WARNING, "impossibile creare l'uscita NDI \"%s\"", n.c_str());
 	}
 	if (omtOn) {
-		if (const OmtApi *omt = Omt())
-			omtSender = omt->send_create(n.c_str(), OMTQuality_Default);
+		std::string error;
+		omtSender = Omt::Sender::Create(n, OmtLog, error);
 		if (!omtSender)
-			obs_log(LOG_WARNING, "impossibile creare l'uscita OMT \"%s\"", n.c_str());
+			obs_log(LOG_WARNING, "impossibile creare l'uscita OMT \"%s\": %s", n.c_str(), error.c_str());
 	}
 	if (!ndiSender && !omtSender)
 		return;
@@ -471,11 +434,7 @@ void AuxNetOutput::Shutdown()
 			g_ndi->send_destroy(static_cast<NDIlib_send_instance_t>(ndiSender));
 		ndiSender = nullptr;
 	}
-	if (omtSender) {
-		if (g_omtOk)
-			g_omt.send_destroy(static_cast<omt_send_t *>(omtSender));
-		omtSender = nullptr;
-	}
+	omtSender.reset();
 
 	FreeGraphics();
 
@@ -507,6 +466,7 @@ void AuxNetOutput::HookAudio()
 		}
 		if (s) {
 			audioSource = s;
+			audioAdjust = audioNext = 0;
 			obs_source_add_audio_capture_callback(s, SourceAudioCallback, this);
 			audioHooked = true;
 		}
@@ -529,7 +489,27 @@ void AuxNetOutput::UnhookAudio()
 
 void AuxNetOutput::SourceAudioCallback(void *param, obs_source_t *, const struct audio_data *audio, bool muted)
 {
-	static_cast<AuxNetOutput *>(param)->PushAudio(audio, muted);
+	AuxNetOutput *self = static_cast<AuxNetOutput *>(param);
+	audio_t *out = obs_get_audio();
+	if (!audio || !audio->frames || !out)
+		return;
+	// Le fonti possono contare il tempo a modo loro (un file, dall'inizio del file) e qui OBS passa
+	// l'orario originale: si riporta all'orologio di OBS, quello del video, con la stessa regola che usa
+	// OBS per il suo mix (source_output_audio_data in obs-source.c).
+	constexpr uint64_t kMaxVariation = 2000000000ULL;
+	auto distance = [](uint64_t a, uint64_t b) {
+		return a > b ? a - b : b - a;
+	};
+	const uint64_t now = os_gettime_ns();
+	if (distance(audio->timestamp, now) < kMaxVariation)
+		self->audioAdjust = 0;
+	else if (!self->audioNext || distance(audio->timestamp, self->audioNext) > kMaxVariation)
+		self->audioAdjust = now - audio->timestamp; // può andare sotto zero: torna giusto sommando
+	self->audioNext = audio->timestamp +
+			  (uint64_t)audio->frames * 1000000000ULL / std::max(audio_output_get_sample_rate(out), 1u);
+	struct audio_data a = *audio;
+	a.timestamp += self->audioAdjust;
+	self->PushAudio(&a, muted);
 }
 
 void AuxNetOutput::MixAudioCallback(void *param, size_t, struct audio_data *data)
@@ -702,12 +682,8 @@ void AuxNetOutput::PollReceivers()
 	int n = 0;
 	if (ndiSender && g_ndi)
 		n += std::max(g_ndi->send_get_no_connections(static_cast<NDIlib_send_instance_t>(ndiSender), 0), 0);
-	if (omtSender && g_omtOk) {
-		if (g_omt.send_connections)
-			n += std::max(g_omt.send_connections(static_cast<omt_send_t *>(omtSender)), 0);
-		else
-			n += 1; // libreria senza conteggio: si invia sempre
-	}
+	if (omtSender)
+		n += omtSender->Connections();
 	hasReceivers = n > 0;
 }
 
@@ -761,22 +737,17 @@ void AuxNetOutput::SendVideo(const VideoFrame &f)
 		v.timestamp = 0;
 		g_ndi->send_send_video_v2(static_cast<NDIlib_send_instance_t>(ndiSender), &v);
 	}
-	if (omtSender && g_omtOk) {
-		OMTMediaFrame m = {};
-		m.Type = OMTFrameType_Video;
-		m.Timestamp = ts100;
-		m.Codec = OMTCodec_BGRA; // senza il flag Alpha viene trattato come BGRX
-		m.Width = (int)f.cx;
-		m.Height = (int)f.cy;
-		m.Stride = (int)f.linesize;
-		m.Flags = OMTVideoFlags_None;
-		m.FrameRateN = (int)fpsNum;
-		m.FrameRateD = (int)fpsDen;
-		m.AspectRatio = (float)f.cx / (float)f.cy;
-		m.ColorSpace = colorBt601 ? OMTColorSpace_BT601 : OMTColorSpace_BT709;
-		m.Data = const_cast<uint8_t *>(f.data.data());
-		m.DataLength = (int)f.data.size();
-		g_omt.send(static_cast<omt_send_t *>(omtSender), &m);
+	if (omtSender) {
+		Omt::VideoFrame v;
+		v.data = f.data.data();
+		v.cx = (int)f.cx;
+		v.cy = (int)f.cy;
+		v.linesize = (int)f.linesize;
+		v.fpsNum = (int)fpsNum;
+		v.fpsDen = (int)fpsDen;
+		v.bt601 = colorBt601;
+		v.timestamp = ts100;
+		omtSender->SendVideo(v);
 	}
 }
 
@@ -796,16 +767,13 @@ void AuxNetOutput::SendAudio(const AudioPacket &a)
 		f.timestamp = 0;
 		g_ndi->send_send_audio_v3(static_cast<NDIlib_send_instance_t>(ndiSender), &f);
 	}
-	if (omtSender && g_omtOk) {
-		OMTMediaFrame m = {};
-		m.Type = OMTFrameType_Audio;
-		m.Timestamp = ts100;
-		m.Codec = OMTCodec_FPA1;
-		m.SampleRate = (int)a.rate;
-		m.Channels = (int)a.channels;
-		m.SamplesPerChannel = (int)a.frames;
-		m.Data = const_cast<float *>(a.data.data());
-		m.DataLength = (int)(a.data.size() * sizeof(float));
-		g_omt.send(static_cast<omt_send_t *>(omtSender), &m);
+	if (omtSender) {
+		Omt::AudioPacket p;
+		p.data = a.data.data();
+		p.frames = (int)a.frames;
+		p.channels = (int)a.channels;
+		p.rate = (int)a.rate;
+		p.timestamp = ts100;
+		omtSender->SendAudio(p);
 	}
 }

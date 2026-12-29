@@ -695,12 +695,12 @@ QString AuxBar::SetNetwork(AuxNet::Protocol p, bool on, bool interactive)
 		UpdateLook();
 		return QStringLiteral("Output locked");
 	}
-	if (!net->SetEnabled(p, on)) { // solo accendendo: libreria mancante o non caricata
+	if (!net->SetEnabled(p, on)) { // solo accendendo: runtime NDI o processore non adatto
 		UpdateLook();
 		if (interactive)
 			ShowNetMissing(p);
 		return isNdi ? QStringLiteral("NDI runtime not installed")
-			     : QStringLiteral("OMT libraries not available");
+			     : QStringLiteral("OMT not supported by this CPU");
 	}
 	(isNdi ? wantNdi : wantOmt) = on;
 	UpdateLook();
@@ -716,7 +716,7 @@ void AuxBar::RestoreNetwork(bool ndi, bool omt)
 		obs_log(LOG_WARNING, "%s: uscita NDI non avviata, runtime NDI non installato",
 			StreamName().toUtf8().constData());
 	if (omt && !net->SetEnabled(AuxNet::Protocol::Omt, true))
-		obs_log(LOG_WARNING, "%s: uscita OMT non avviata, librerie OMT mancanti",
+		obs_log(LOG_WARNING, "%s: uscita OMT non avviata, il processore non è adatto",
 			StreamName().toUtf8().constData());
 	UpdateLook();
 }

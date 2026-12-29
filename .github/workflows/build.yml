@@ -19,6 +19,10 @@ on:
         description: "Costruisci anche macOS (sempre incluso se pubblichi)"
         type: boolean
         default: false
+      omt_test:
+        description: "Prova l'invio OMT con il ricevitore ufficiale (Windows e macOS)"
+        type: boolean
+        default: false
   push:
     branches: [main, master]
     tags: ['v*']
@@ -34,7 +38,8 @@ jobs:
           pip install --quiet "clang-format>=19,<20"
           clang-format --version
           # obs-websocket-api.h è copiato da obs-websocket e resta com'è
-          find src -name '*.cpp' -o -name '*.hpp' | grep -v obs-websocket-api.h \
+          # e il codec in src/omt/vmx pure (viene da openmediatransport/libvmx)
+          find src tests \( -name '*.cpp' -o -name '*.hpp' \) | grep -v -e obs-websocket-api.h -e src/omt/vmx/ \
             | xargs clang-format --dry-run --Werror
 
   windows:
@@ -43,32 +48,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Librerie OMT (libomt + libvmx)
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OMT_TAG: v1.0.0.19
-        run: |
-          New-Item -ItemType Directory -Force omt-dl, omt | Out-Null
-          gh release download $env:OMT_TAG --repo openmediatransport/libomtnet --dir omt-dl
-          Get-ChildItem omt-dl | Format-Table Name, Length
-          Get-ChildItem omt-dl -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName -DestinationPath (Join-Path omt-dl $_.BaseName) -Force }
-          $all = Get-ChildItem omt-dl -Recurse -File
-          $all | Where-Object { $_.Name -match '^lib(omt|vmx)\.' } | ForEach-Object { Write-Host $_.FullName }
-          function Pick($n) {
-            $c = @($all | Where-Object { $_.Name -ieq $n -and $_.FullName -notmatch 'arm64|x86[\\/]|win-x86|linux|mac' })
-            $x64 = @($c | Where-Object { $_.FullName -match 'x64|win64|amd64' })
-            if ($x64.Count) { return $x64[0].FullName }
-            if ($c.Count) { return $c[0].FullName }
-            throw "$n non trovato nella release OMT $env:OMT_TAG"
-          }
-          Copy-Item (Pick 'libomt.dll') omt\
-          Copy-Item (Pick 'libvmx.dll') omt\
-          Get-ChildItem omt | Format-Table Name, Length
-
       - name: Configure
         shell: pwsh
-        run: cmake --preset windows-ci-x64 -DENABLE_QT=ON -DENABLE_FRONTEND_API=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF "-DAUX_OMT_DIR=$PWD/omt"
+        run: cmake --preset windows-ci-x64 -DENABLE_QT=ON -DENABLE_FRONTEND_API=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
 
       - name: Build
         shell: pwsh
@@ -117,29 +99,8 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
 
-      - name: Librerie OMT (libomt + libvmx)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OMT_TAG: v1.0.0.19
-        run: |
-          mkdir -p omt-dl omt
-          gh release download "$OMT_TAG" --repo openmediatransport/libomtnet --dir omt-dl
-          ls -l omt-dl
-          for z in omt-dl/*.zip; do [ -e "$z" ] && unzip -q -o "$z" -d "omt-dl/$(basename "$z" .zip)"; done
-          find omt-dl -name 'lib*.dylib' -print
-          for n in libomt.dylib libvmx.dylib; do
-            f=$(find omt-dl -name "$n" -not -path '*ios*' | head -1)
-            [ -n "$f" ] || { echo "$n non trovato nella release OMT $OMT_TAG"; exit 1; }
-            cp "$f" omt/
-          done
-          lipo -info omt/*.dylib || true
-          # Le librerie della release non sono firmate: il bundle del plugin si firma solo se
-          # anche i suoi componenti lo sono (stessa firma ad-hoc del plugin)
-          codesign --force --sign "${CODESIGN_IDENT:--}" omt/*.dylib
-          codesign --verify --verbose omt/*.dylib
-
       - name: Configure
-        run: cmake --preset macos-ci -DENABLE_QT=ON -DENABLE_FRONTEND_API=ON -DENABLE_CCACHE=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF "-DAUX_OMT_DIR=$PWD/omt"
+        run: cmake --preset macos-ci -DENABLE_QT=ON -DENABLE_FRONTEND_API=ON -DENABLE_CCACHE=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
 
       - name: Build
         run: |
@@ -162,6 +123,124 @@ jobs:
         with:
           name: macos-installer
           path: release/*.pkg
+
+  # Le librerie ufficiali servono solo qui, come controparte: il plugin non le contiene
+  omt-test-windows:
+    name: Prova OMT (Windows)
+    if: github.event_name == 'workflow_dispatch' && inputs.omt_test
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ricevitore ufficiale (libomt + libvmx, solo per la prova)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OMT_TAG: v1.0.0.19
+        run: |
+          New-Item -ItemType Directory -Force omt-dl, omt | Out-Null
+          gh release download $env:OMT_TAG --repo openmediatransport/libomtnet --dir omt-dl
+          Get-ChildItem omt-dl | Format-Table Name, Length
+          Get-ChildItem omt-dl -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName -DestinationPath (Join-Path omt-dl $_.BaseName) -Force }
+          $all = Get-ChildItem omt-dl -Recurse -File
+          $all | Where-Object { $_.Name -match '^lib(omt|vmx)\.' } | ForEach-Object { Write-Host $_.FullName }
+          function Pick($n) {
+            $c = @($all | Where-Object { $_.Name -ieq $n -and $_.FullName -notmatch 'arm64|x86[\\/]|win-x86|linux|mac' })
+            $x64 = @($c | Where-Object { $_.FullName -match 'x64|win64|amd64' })
+            if ($x64.Count) { return $x64[0].FullName }
+            if ($c.Count) { return $c[0].FullName }
+            throw "$n non trovato nella release OMT $env:OMT_TAG"
+          }
+          Copy-Item (Pick 'libomt.dll') omt\
+          Copy-Item (Pick 'libvmx.dll') omt\
+          Get-ChildItem omt | Format-Table Name, Length
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake -S tests -B build_tests -A x64
+          cmake --build build_tests --config RelWithDebInfo --parallel
+          Copy-Item build_tests\RelWithDebInfo\omt_selftest.exe omt\
+
+      - name: Verifiche
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          .\omt\omt_selftest.exe check 12
+          exit $LASTEXITCODE
+
+      - name: Uscita terminata di colpo e ripartita
+        if: always()
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          .\omt\omt_selftest.exe crash "Caduta" 6
+          Write-Host "dopo la caduta:"; .\omt\omt_selftest.exe list 6
+          $p = Start-Process .\omt\omt_selftest.exe -ArgumentList 'announce','"Caduta"','20' -PassThru -NoNewWindow
+          Start-Sleep 5
+          Write-Host "ripartita:"; .\omt\omt_selftest.exe list 6
+          $p.WaitForExit()
+          Start-Sleep 2
+          Write-Host "chiusa:"; .\omt\omt_selftest.exe list 6
+
+      - name: Due uscite 1080p60 per 3 minuti
+        if: always()
+        shell: pwsh
+        run: |
+          .\omt\omt_selftest.exe soak 180 2
+          exit $LASTEXITCODE
+
+  omt-test-macos:
+    name: Prova OMT (macOS)
+    if: github.event_name == 'workflow_dispatch' && inputs.omt_test
+    runs-on: macos-26
+    env:
+      CODESIGN_IDENT: "-"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ricevitore ufficiale (libomt + libvmx, solo per la prova)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OMT_TAG: v1.0.0.19
+        run: |
+          mkdir -p omt-dl omt
+          gh release download "$OMT_TAG" --repo openmediatransport/libomtnet --dir omt-dl
+          ls -l omt-dl
+          for z in omt-dl/*.zip; do [ -e "$z" ] && unzip -q -o "$z" -d "omt-dl/$(basename "$z" .zip)"; done
+          find omt-dl -name 'lib*.dylib' -print
+          for n in libomt.dylib libvmx.dylib; do
+            f=$(find omt-dl -name "$n" -not -path '*ios*' | head -1)
+            [ -n "$f" ] || { echo "$n non trovato nella release OMT $OMT_TAG"; exit 1; }
+            cp "$f" omt/
+          done
+          lipo -info omt/*.dylib || true
+          codesign --force --sign "${CODESIGN_IDENT:--}" omt/*.dylib
+          codesign --verify --verbose omt/*.dylib
+
+      - name: Build
+        run: |
+          cmake -S tests -B build_tests
+          cmake --build build_tests --parallel
+          cp build_tests/omt_selftest omt/
+
+      - name: Verifiche
+        run: ./omt/omt_selftest check 12
+
+      - name: Uscita terminata di colpo e ripartita
+        if: always()
+        run: |
+          ./omt/omt_selftest crash "Caduta" 6
+          echo "dopo la caduta:"; ./omt/omt_selftest list 5
+          ./omt/omt_selftest announce "Caduta" 18 &
+          sleep 4
+          echo "ripartita:"; ./omt/omt_selftest list 5
+          wait
+          echo "chiusa:"; ./omt/omt_selftest list 5
+
+      - name: Due uscite 1080p60 per 3 minuti
+        if: always()
+        run: ./omt/omt_selftest soak 180 2
 
   release:
     name: Release
