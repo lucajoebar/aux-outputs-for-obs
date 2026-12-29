@@ -94,7 +94,7 @@ std::string ModuleDir()
 	return sep == std::string::npos ? std::string() : p.substr(0, sep);
 }
 
-// Un nuovo tentativo di caricamento al massimo ogni pochi secondi (le richieste remote
+// NDI: un nuovo tentativo di caricamento al massimo ogni pochi secondi (le richieste remote
 // leggono la disponibilità spesso)
 constexpr uint64_t kRetryNs = 3000000000ULL;
 
@@ -158,6 +158,9 @@ const NDIlib_v6 *Ndi()
 }
 
 // ---- OMT (libomt + codec libvmx, installati accanto al plugin)
+//
+// Si caricano solo quando si accende un'uscita OMT: libomt contiene un runtime .NET e non si può più
+// scaricare, e nel processo di OBS può esserci già quello del plugin OMT ufficiale (omtplugin).
 
 struct OmtApi {
 	omt_send_t *(*send_create)(const char *, OMTQuality) = nullptr;
@@ -170,40 +173,52 @@ LibHandle g_vmxLib = nullptr;
 LibHandle g_omtLib = nullptr;
 OmtApi g_omt;
 bool g_omtOk = false;
-bool g_omtTried = false;
-uint64_t g_omtLastTry = 0;
+
+struct OmtFiles {
+	std::string dir, vmx, omt;
+};
+
+OmtFiles OmtPaths()
+{
+	OmtFiles f;
+	f.dir = ModuleDir();
+	if (f.dir.empty())
+		return f;
+#ifdef _WIN32
+	f.vmx = f.dir + "\\libvmx.dll";
+	f.omt = f.dir + "\\libomt.dll";
+#elif defined(__APPLE__)
+	f.vmx = f.dir + "/libvmx.dylib";
+	f.omt = f.dir + "/libomt.dylib";
+#else
+	f.vmx = f.dir + "/libvmx.so";
+	f.omt = f.dir + "/libomt.so";
+#endif
+	return f;
+}
+
+// Solo un controllo sui file: non carica niente
+bool OmtInstalled()
+{
+	const OmtFiles f = OmtPaths();
+	return !f.dir.empty() && os_file_exists(f.vmx.c_str()) && os_file_exists(f.omt.c_str());
+}
 
 const OmtApi *Omt()
 {
 	if (g_omtOk)
 		return &g_omt;
-	uint64_t now = os_gettime_ns();
-	if (g_omtTried && now - g_omtLastTry < kRetryNs)
+	const OmtFiles files = OmtPaths();
+	if (files.dir.empty())
 		return nullptr;
-	g_omtTried = true;
-	g_omtLastTry = now;
-
-	std::string dir = ModuleDir();
-	if (dir.empty())
-		return nullptr;
-#ifdef _WIN32
-	const std::string vmx = dir + "\\libvmx.dll";
-	const std::string omt = dir + "\\libomt.dll";
-#elif defined(__APPLE__)
-	const std::string vmx = dir + "/libvmx.dylib";
-	const std::string omt = dir + "/libomt.dylib";
-#else
-	const std::string vmx = dir + "/libvmx.so";
-	const std::string omt = dir + "/libomt.so";
-#endif
 	// libomt cerca il codec per nome: caricandolo prima dal percorso completo, il sistema lo
 	// trova già in memoria anche se la cartella del plugin non è nel percorso di ricerca.
 	if (!g_vmxLib)
-		g_vmxLib = LoadLib(vmx);
+		g_vmxLib = LoadLib(files.vmx);
 	if (!g_omtLib)
-		g_omtLib = LoadLib(omt);
+		g_omtLib = LoadLib(files.omt);
 	if (!g_vmxLib || !g_omtLib) {
-		obs_log(LOG_WARNING, "librerie OMT non trovate in %s", dir.c_str());
+		obs_log(LOG_WARNING, "librerie OMT non caricate da %s", files.dir.c_str());
 		return nullptr;
 	}
 	g_omt.send_create = reinterpret_cast<decltype(g_omt.send_create)>(Sym(g_omtLib, "omt_send_create"));
@@ -216,7 +231,7 @@ const OmtApi *Omt()
 		return nullptr;
 	}
 	g_omtOk = true;
-	obs_log(LOG_INFO, "librerie OMT caricate da %s", dir.c_str());
+	obs_log(LOG_INFO, "librerie OMT caricate da %s", files.dir.c_str());
 	return &g_omt;
 }
 
@@ -243,7 +258,7 @@ bool NdiAvailable()
 
 bool OmtAvailable()
 {
-	return Omt() != nullptr;
+	return OmtInstalled();
 }
 
 bool Available(Protocol p)
@@ -301,6 +316,9 @@ void AuxNetOutput::SetName(const QString &n)
 bool AuxNetOutput::SetEnabled(AuxNet::Protocol p, bool on)
 {
 	if (on && !AuxNet::Available(p))
+		return false;
+	// I file ci sono, ma vanno anche caricati: succede solo qui, quando si accende un'uscita OMT
+	if (on && p == AuxNet::Protocol::Omt && !Omt())
 		return false;
 	bool &flag = (p == AuxNet::Protocol::Ndi) ? ndiOn : omtOn;
 	if (flag == on)

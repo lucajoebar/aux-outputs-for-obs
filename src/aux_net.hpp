@@ -25,8 +25,9 @@ namespace AuxNet {
 
 enum class Protocol { Ndi, Omt };
 
-// Librerie: caricate al primo uso. NDI usa il runtime installato dall'utente (NDI Tools o
-// NDI Runtime), OMT le librerie installate accanto al plugin.
+// Librerie: NDI usa il runtime installato dall'utente (NDI Tools o NDI Runtime), caricato alla prima
+// richiesta. OMT usa le librerie installate accanto al plugin, caricate solo quando si accende
+// un'uscita OMT: OmtAvailable() controlla che i file esistano, senza caricarli.
 bool NdiAvailable();
 bool OmtAvailable();
 bool Available(Protocol p);
@@ -53,7 +54,7 @@ public:
 
 	// Nome dello stream (es. "AUX 1 - Palco"): in rete appare come "PC (AUX 1 - Palco)".
 	void SetName(const QString &name);
-	// Accende o spegne un protocollo. false se la libreria non è disponibile.
+	// Accende o spegne un protocollo. false se la libreria manca o non si carica.
 	bool SetEnabled(AuxNet::Protocol p, bool on);
 	bool IsEnabled(AuxNet::Protocol p) const;
 	bool IsActive() const { return ndiOn || omtOn; }

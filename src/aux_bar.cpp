@@ -695,14 +695,13 @@ QString AuxBar::SetNetwork(AuxNet::Protocol p, bool on, bool interactive)
 		UpdateLook();
 		return QStringLiteral("Output locked");
 	}
-	if (on && !AuxNet::Available(p)) {
+	if (!net->SetEnabled(p, on)) { // solo accendendo: libreria mancante o non caricata
 		UpdateLook();
 		if (interactive)
 			ShowNetMissing(p);
 		return isNdi ? QStringLiteral("NDI runtime not installed")
 			     : QStringLiteral("OMT libraries not available");
 	}
-	net->SetEnabled(p, on);
 	(isNdi ? wantNdi : wantOmt) = on;
 	UpdateLook();
 	emit changed();
