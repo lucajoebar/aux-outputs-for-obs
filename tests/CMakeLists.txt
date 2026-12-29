@@ -1,0 +1,20 @@
+# Prova del mittente OMT con il ricevitore ufficiale (libomt). Non richiede OBS.
+#   cmake -S tests -B build_tests && cmake --build build_tests --config Release
+#   poi copiare omt_selftest nella cartella con libomt e libvmx e lanciarlo da lì
+cmake_minimum_required(VERSION 3.28...3.30)
+project(omt-selftest CXX)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+find_package(Threads REQUIRED)
+include(../cmake/common/omt.cmake)
+add_executable(omt_selftest omt_selftest.cpp ../src/omt/omt_sender.cpp ../src/omt/omt_announce.cpp)
+target_compile_features(omt_selftest PRIVATE cxx_std_17)
+target_link_libraries(omt_selftest PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+target_link_omt(omt_selftest)
+if(MSVC)
+  target_compile_options(omt_selftest PRIVATE /utf-8 /W3)
+  target_compile_definitions(omt_selftest PRIVATE _CRT_SECURE_NO_WARNINGS)
+else()
+  target_compile_options(omt_selftest PRIVATE -Wall -Wextra)
+endif()
